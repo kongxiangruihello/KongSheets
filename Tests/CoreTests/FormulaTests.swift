@@ -49,4 +49,25 @@ final class FormulaTests:XCTestCase{
         try b.write(url)
         XCTAssertEqual(Calculator(try Book.read(url),0).display("B1"),"95")
     }
+    func testTenThousandRows(){
+        var b=Book()
+        for row in 1...10000{
+            b.sheets[0].set("A\(row)",Cell("1"))
+            b.sheets[0].set("B\(row)",Cell("=A\(row)*2"))
+        }
+        b.sheets[0].set("C1",Cell("=SUM(B1:B10000)"))
+        let calc=Calculator(b,0)
+        XCTAssertEqual(calc.display("C1"),"20000")
+        let before=calc.evaluations
+        b.sheets[0].set("A512",Cell("5"))
+        calc.update(b,sheet:0,key:"A512")
+        XCTAssertEqual(calc.display("C1"),"20008")
+        XCTAssertEqual(calc.evaluations-before,2)
+    }
+    func testErrors(){
+        var s=Sheet("表")
+        for (f,v) in ["=IFERROR(1/0,42)":"42","=VLOOKUP(1,A1:B3,2,TRUE)":"#MODE!","=1/0":"#DIV/0!","=缺表!A1":"#REF!","=SQRT(-1)":"#NUM!","=IF(FALSE,1/0,1)":"1","=SUM(A1:XFD1048576)":"#LIMIT!","=1+":"#VALUE!"]{
+            s.set("D5",Cell(f));XCTAssertEqual(Calculator(s).display("D5"),v,f)
+        }
+    }
 }

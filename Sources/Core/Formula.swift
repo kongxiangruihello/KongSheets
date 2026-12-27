@@ -141,6 +141,11 @@ public final class Calculator {
     private var active=Set<Key>(),cache=[Key:Value]()
     private var links=[Key:Set<Key>](),sources=[Key:Set<Key>]()
     private var regions=[Key:[(Int,Span)]]()
+    private struct Bucket:Hashable {let sheet:Int;let block:Int}
+    private var buckets=[Bucket:Set<Key>]()
+    private func blocks(_ sheet:Int,_ span:Span)->[Bucket]{
+        (span.top/256...span.bottom/256).map{Bucket(sheet:sheet,block:$0)}
+    }
     private var budget=0
     public private(set) var evaluations=0
     public convenience init(_ s:Sheet){var b=Book();b.sheets=[s];self.init(b,0)}
@@ -151,7 +156,13 @@ public final class Calculator {
             links[src]?.remove(k)
             if links[src]?.isEmpty==true{links[src]=nil}
         }
-        regions[k]=nil;cache[k]=nil
+        for (sheet,span) in regions.removeValue(forKey:k) ?? []{
+            for bucket in blocks(sheet,span){
+                buckets[bucket]?.remove(k)
+                if buckets[bucket]?.isEmpty==true{buckets[bucket]=nil}
+            }
+        }
+        cache[k]=nil
     }
     public func update(_ b:Book,sheet:Int,key:String){
         book=b;index=sheet
@@ -160,7 +171,10 @@ public final class Calculator {
             if !seen.insert(k).inserted{continue}
             if let users=links[k]{queue.append(contentsOf:users)}
             if let (r,c)=pos(k.address){
-                for (dst,rects) in regions where rects.contains(where:{$0.0==k.sheet && $0.1.contains(r,c)}){queue.append(dst)}
+                let bucket=Bucket(sheet:k.sheet,block:r/256)
+                for dst in buckets[bucket] ?? []{
+                    if regions[dst]?.contains(where:{$0.0==k.sheet && $0.1.contains(r,c)})==true{queue.append(dst)}
+                }
             }
             unlink(k)
         }
@@ -209,6 +223,7 @@ public final class Calculator {
             budget-=count
             guard count<=500000,budget>=0 else{throw Failure("#LIMIT!")}
             regions[k,default:[]].append((i,s))
+            for bucket in blocks(i,s){buckets[bucket,default:[]].insert(k)}
             var values=[Value]();values.reserveCapacity(count)
             for r in s.top...s.bottom{for c in s.left...s.right{values.append(try read(Key(sheet:i,address:address(r,c))))}}
             return .range(values,width)

@@ -58,7 +58,10 @@ public enum Functions {
             guard values.count==results.count else{throw invalid}
             let criterion=a[1].string
             let op=["<>","<=",">=","<",">","="].first{criterion.hasPrefix($0)} ?? ""
-            let s=String(criterion.dropFirst(op.count)),target=Double(s).map(Value.num) ?? .text(s)
+            let s=String(criterion.dropFirst(op.count))
+            let target:Value
+            if s.hasPrefix("0") && s.count>1 && !s.hasPrefix("0."){target = .text(s)}
+            else{target=Double(s).map(Value.num) ?? .text(s)}
             var n=0,matched=[Double]()
             for (i,v) in values.enumerated(){
                 if target.numeric != nil && v.numeric==nil && !v.isBlank{continue}
