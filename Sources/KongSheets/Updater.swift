@@ -12,7 +12,7 @@ enum Updater {
                 let (data,response)=try await URLSession.shared.data(from:endpoint)
                 guard (response as? HTTPURLResponse)?.statusCode==200 else{throw FailureUpdate.unavailable}
                 let release=try JSONDecoder().decode(Release.self,from:data)
-                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0"
+                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
                 let v=String(release.tag_name.dropFirst())
                 guard v.compare(current,options:.numeric) == .orderedDescending else{if manual{_=alert("已是最新版本",current)};return}
                 let file="KongSheets-"+v+".dmg"

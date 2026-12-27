@@ -11,7 +11,7 @@ private let pkg="http://schemas.openxmlformats.org/package/2006/relationships"
 private let mime="application/vnd.openxmlformats-officedocument.spreadsheetml"
 extension Book {
     public func csv(_ i:Int)->String {
-        let s=sheets[i],keys=s.cells.keys.compactMap(pos),calc=Calculator(s)
+        let s=sheets[i],keys=s.cells.keys.compactMap(pos),calc=Calculator(self,i)
         let last=keys.map{$0.1}.max() ?? 0
         return "\u{feff}"+(0...(keys.map{$0.0}.max() ?? 0)).map{r in
             (0...last).map{c in

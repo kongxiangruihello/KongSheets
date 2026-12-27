@@ -1,0 +1,49 @@
+import XCTest
+@testable import Core
+
+final class FormulaTests:XCTestCase{
+    func testCatalog(){
+        let cases=[
+            "SUM(A1:A3)":"6","PRODUCT(A1:A3)":"6","COUNT(A1:A4)":"3","COUNTA(A1:A4)":"4","COUNTBLANK(A1:A5)":"1",
+            "MIN(A1:A3)":"1","MAX(A1:A3)":"3","AVERAGE(A1:A3)":"2","MEDIAN(4,3,8,1)":"3.5","LARGE(A1:A3,2)":"2","SMALL(A1:A3,1)":"1",
+            "RANK(3,A1:A3)":"1","STDEV(A1:A3)":"1","VAR(A1:A3)":"1",
+            "COUNTIF(A1:A3,\">=2\")":"2","SUMIF(A1:A3,\"<3\",B1:B3)":"30","AVERAGEIF(A1:A3,\">1\")":"2.5",
+            "IF(1=1,\"及格\",1/0)":"及格","IFERROR(1/0,\"待定\")":"待定","AND(1<2,2<>3)":"TRUE","OR(FALSE,TRUE)":"TRUE","NOT(FALSE)":"TRUE",
+            "ABS(-2)":"2","INT(-1.2)":"-2","ROUND(8.55,1)":"8.6","ROUNDUP(-1.2,0)":"-2","ROUNDDOWN(1.99,1)":"1.9",
+            "MOD(-3,2)":"1","POWER(3,2)":"9","SQRT(9)":"3","SIGN(-4)":"-1","PI()":"3.14159265358979",
+            "LEN(\"孔子\")":"2","LEFT(\"儒学\",1)":"儒","RIGHT(\"思想史\")":"史","MID(\"思想史\",2,1)":"想",
+            "UPPER(\"ab\")":"AB","LOWER(\"Ab\")":"ab","TRIM(\" a  b \")":"a b","CONCATENATE(\"a\",\"B\")":"aB","SUBSTITUTE(\"天天\",\"天\",\"年\",2)":"天年",
+            "DATE(1970,1,1)":"25569","YEAR(25569)":"1970","MONTH(25569)":"1","DAY(60)":"29",
+            "INDEX(A1:B3,2,2)":"20","MATCH(2,A1:A3,0)":"2","VLOOKUP(3,A1:B3,2,FALSE)":"30","HLOOKUP(10,A1:B3,2,0)":"20",
+            "ISBLANK(C5)":"TRUE","ISNUMBER(A1)":"TRUE","ISTEXT(A4)":"TRUE"]
+        XCTAssertEqual(Set(cases.keys.map{String($0.prefix(while:{$0 != "("}))}),Set(Functions.help.keys))
+        var s=Sheet("学期")
+        for i in 1...3{s.set("A\(i)",Cell("\(i)"));s.set("B\(i)",Cell("\(i*10)"))}
+        s.set("A4",Cell("00123"))
+        for (formula,result) in cases{
+            s.set("D1",Cell("="+formula))
+            XCTAssertEqual(Calculator(s).display("D1"),result,formula)
+        }
+    }
+    func testDependencyAndErrors()throws{
+        var b=Book();b.sheets.append(Sheet("总 评"))
+        b.sheets[0].set("A1",Cell("80"));b.sheets[0].set("A2",Cell("90"))
+        b.sheets[1].set("B1",Cell("=SUM(工作表1!$A$1:A2)"))
+        b.sheets[1].set("B2",Cell("=B1*50%"))
+        b.sheets[0].set("B1",Cell("='总 评'!B2"))
+        b.sheets[0].set("C1",Cell("=1+2^3"))
+        b.sheets[0].set("D1",Cell("='总 评'!D1"));b.sheets[1].set("D1",Cell("=工作表1!D1"))
+        let calc=Calculator(b,0)
+        XCTAssertEqual(calc.display("B1"),"85")
+        XCTAssertEqual(calc.display("C1"),"9")
+        let before=calc.evaluations
+        b.sheets[0].set("A1",Cell("100"));calc.update(b,sheet:0,key:"A1")
+        XCTAssertEqual(calc.display("C1"),"9")
+        XCTAssertEqual(calc.evaluations,before)
+        XCTAssertEqual(calc.display("B1"),"95")
+        XCTAssertEqual(calc.display("D1"),"#CYCLE!")
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("cross.xlsx")
+        try b.write(url)
+        XCTAssertEqual(Calculator(try Book.read(url),0).display("B1"),"95")
+    }
+}
