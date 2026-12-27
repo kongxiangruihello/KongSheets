@@ -51,7 +51,7 @@ public struct Plot:Codable,Equatable {
         var keys=[String](),series=[String](),values=[[Double]]()
         for row in start...a.bottom{
             let label=hasKeys ? calc.display(address(row,a.left)):String(row-start+1)
-            if kind == .scatter && Double(label)?.isFinite != true{throw Failure("\(address(row,a.left)) 需要有效的 X 数值。")}
+            if kind == .scatter && (Double(label)?.isFinite != true || abs(Double(label) ?? 0)>1e100){throw Failure("\(address(row,a.left)) 需要有效的 X 数值。")}
             keys.append(label.isEmpty ? String(row-start+1):label)
         }
         for c in first...a.right{

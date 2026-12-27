@@ -150,6 +150,7 @@ final class Grid:NSView {
         return(row,column)
     }
     override func mouseDown(with e:NSEvent){
+        owner.focusPlot(nil)
         let p=convert(e.locationInWindow,from:nil)
         let (row,column)=point(p),view=visibleRect
         if p.y>=view.minY+v.start && p.x>=view.minX+h.start && owner.beginPick(row,column){return}
