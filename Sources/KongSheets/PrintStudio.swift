@@ -104,7 +104,7 @@ final class PrintStudio:NSObject,NSWindowDelegate {
             p.area=Span(r,c,y,x)
         }
         for field in [rows,columns]{
-            for part in field.stringValue.uppercased().split(where:{$0=="," || $0=="，" || $0.isWhitespace}){
+            for part in field.stringValue.uppercased().split(whereSeparator:{$0=="," || $0=="，" || $0.isWhitespace}){
                 if field===rows{
                     guard let n=Int(part),n>0,n<100000 else{throw Failure("分页行号应在 1 到 99999 之间。")}
                     p.rowBreaks.insert(n)

@@ -53,15 +53,19 @@ extension Book {
         var b=Book()
         let limit=Failure("文件超出编辑限制")
         var budget=64*1024*1024
-        func doc(_ path:String)throws->XMLDocument {
+        func part(_ path:String)throws->Data {
             guard let e=zip[path],e.uncompressedSize<=UInt64(budget) else{throw Failure("工作簿部件缺失或过大 \(path)")}
             var data=Data()
             _=try zip.extract(e){chunk in
                 budget-=chunk.count;guard budget>=0 else{throw limit};data.append(chunk)
             }
+            return data
+        }
+        func document(_ data:Data)throws->XMLDocument{
             let root=try XMLDocument(data:data,options:[.nodeLoadExternalEntitiesNever,.nodePreserveWhitespace]);guard root.rootElement() != nil else{throw Failure("无效的 XML")}
             return root
         }
+        func doc(_ path:String)throws->XMLDocument{try document(part(path))}
         func attr(_ n:XMLNode,_ k:String)->String{(n as? XMLElement)?.attribute(forName:k)?.stringValue ?? ""}
         func kids(_ n:XMLNode,_ tag:String)->[XMLNode]{
             (n.children ?? []).filter{$0.kind == .element && $0.localName==tag}
@@ -102,12 +106,23 @@ extension Book {
             guard !id.isEmpty,let link=links.first(where:{attr($0,"Id")==id}) else{throw Failure("工作表引用缺失")}
             let target=attr(link,"Target")
             let path=target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target
-            let root=try doc(path)
+            var bytes=try part(path)
             var s=Sheet(attr(node,"name"))
+            var heights=[Int:Int]()
+            if bytes.count>524288,let start=bytes.range(of:Data("<sheetData>".utf8)),
+               let end=bytes.range(of:Data("</sheetData>".utf8)),start.upperBound<=end.lowerBound,
+               bytes.range(of:Data("<!".utf8))==nil{
+                let reader=LargeSheet(s.name,formats,shared)
+                try reader.parse(bytes)
+                s=reader.sheet;heights=reader.heights
+                bytes=bytes[..<start.upperBound]+bytes[end.lowerBound...]
+            }
+            let root=try document(bytes)
             s.printing=PrintLayout.load(root.rootElement()!,printNames,b.sheets.count)
             s.charts=charts[s.name]
             s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
+            if !heights.isEmpty{s.geometry.heights=heights}
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
             for row in rows{for n in kids(row,"c"){
                 let k=attr(n,"r")

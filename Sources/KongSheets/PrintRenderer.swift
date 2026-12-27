@@ -44,7 +44,7 @@ enum PrintRenderer{
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current=NSGraphicsContext(cgContext:cg,flipped:true)
                     defer{NSGraphicsContext.restoreGraphicsState();cg.restoreGState();cg.endPDFPage()}
-                    func running(_ value:String,_ y:Double){
+                    func running(_ value:String,_ y:CGFloat){
                         let line=value.replacingOccurrences(of:"&P",with:String(pages.count+1)).replacingOccurrences(of:"&N",with:String(total)).replacingOccurrences(of:"&A",with:s.name)
                         let style=NSMutableParagraphStyle();style.alignment = .center;style.lineBreakMode = .byTruncatingTail
                         (line as NSString).draw(in:NSRect(x:frame.minX,y:y-6,width:frame.width,height:13),withAttributes:[.font:NSFont.systemFont(ofSize:9),.foregroundColor:NSColor.darkGray,.paragraphStyle:style])

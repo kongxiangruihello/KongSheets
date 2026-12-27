@@ -24,6 +24,9 @@ final class PrintTests:XCTestCase{
     func testLargeWorkbook()throws{
         var b=Book()
         for r in 0..<10000{for c in 0..<10{b.sheets[0].set(address(r,c),Cell(String(r*10+c)))}}
+        b.sheets[0].set("B5",Cell("合计 < & > 中英文",1))
+        b.sheets[0].set("A6",Cell("=A1+B1"))
+        b.sheets[0].geometry.heights[4]=56
         let url=FileManager.default.temporaryDirectory.appendingPathComponent("large-check.xlsx")
         let start=Date()
         try b.write(url)
