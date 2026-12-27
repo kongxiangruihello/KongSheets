@@ -38,7 +38,7 @@ final class Grid:NSView {
     var key:String{address(r,c)}
     private var h=Axis(52,120,256),v=Axis(28,28,100000)
     private var model=Layout()
-    private var hidden=Set<Int>()
+    private var filteredRows=Set<Int>()
     private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
     var inline=NSTextField()
     override var isFlipped:Bool{true}
@@ -46,10 +46,10 @@ final class Grid:NSView {
     func resizeGrid(){
         let m=owner.sheet.geometry
         if h.stops.isEmpty || model.widths != m.widths{h.update(m.widths)}
-        if v.stops.isEmpty || model.heights != m.heights || hidden != owner.state.hidden{
-            hidden=owner.state.hidden
+        if v.stops.isEmpty || model.heights != m.heights || filteredRows != owner.state.hidden{
+            filteredRows=owner.state.hidden
             var sizes=m.heights
-            for row in hidden{sizes[row]=0}
+            for row in filteredRows{sizes[row]=0}
             v.update(sizes)
         }
         model=m;setFrameSize(NSSize(width:h.at(256),height:v.at(100000)))
@@ -64,9 +64,9 @@ final class Grid:NSView {
     }
     func select(_ row:Int,_ column:Int,_ extend:Bool=false){
         y=max(0,min(row,99999));x=max(0,min(column,255))
-        if hidden.contains(y){
+        if filteredRows.contains(y){
             let d=row>=r ? 1:-1
-            while hidden.contains(y){y+=d}
+            while filteredRows.contains(y){y+=d}
             if y>99999{y=r}
         }
         if !extend{
@@ -98,7 +98,7 @@ final class Grid:NSView {
     override func draw(_ dirtyRect:NSRect){
         NSColor.textBackgroundColor.setFill();dirtyRect.fill()
         let view=visibleRect
-        let rr=v.visible(view.minY,view.maxY,model.freezeRow).filter{!hidden.contains($0)},cc=h.visible(view.minX,view.maxX,model.freezeCol)
+        let rr=v.visible(view.minY,view.maxY,model.freezeRow).filter{!filteredRows.contains($0)},cc=h.visible(view.minX,view.maxX,model.freezeCol)
         func paint(_ b:NSRect,_ value:String,_ cell:Cell,_ selected:Bool,_ header:Bool){
             let background=tint(cell.fill) ?? (cell.style&4==4 ? tint("D5F2E4"):nil)
             (header ? NSColor.windowBackgroundColor:background ?? NSColor.textBackgroundColor).setFill();b.fill()
@@ -181,7 +181,7 @@ final class Grid:NSView {
         }
         if let d=drag{
             let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
-            if d.row{model.heights[d.i]=max(20,min(400,n));var sizes=model.heights;for row in hidden{sizes[row]=0};v.update(sizes)}
+            if d.row{model.heights[d.i]=max(20,min(400,n));var sizes=model.heights;for row in filteredRows{sizes[row]=0};v.update(sizes)}
             else{model.widths[d.i]=max(38,min(700,n));h.update(model.widths)}
             needsDisplay=true;return
         }

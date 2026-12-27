@@ -75,6 +75,19 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             w.makeFirstResponder(e.grid)
             check(e.calc.display("A2")=="162","commit and recalculate")
             check(e.assistant.highlight.count==1,"reference highlight")
+            do{
+                e.grid.select(2,0);e.formula.stringValue="40";e.commit()
+                e.applyFilters([try RowFilter(0,4,"60")])
+                check(e.state.hidden==Set([2]),"filter hides low score")
+                check(e.state.summary.stringValue.contains("162"),"visible statistics")
+                e.applyFilters([],enabled:false)
+                check(e.state.hidden.isEmpty,"clear filter")
+                e.modify{$0.rules=[DataRule(Span(2,1,4,1),options:["出勤","迟到"])]}
+                e.grid.select(2,1);e.chooseList(NSMenuItem(title:"出勤",action:nil,keyEquivalent:""))
+                check(e.calc.display("B3")=="出勤","validation dropdown")
+                try Updater.testProgress()
+                trace("OK: update progress and asset validation")
+            }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
             exit(0)
         }

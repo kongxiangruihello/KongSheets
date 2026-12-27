@@ -78,7 +78,8 @@ extension Editor {
     func performData(_ action:Int){
         window.makeFirstResponder(grid);commit()
         if action==3{showFilter(grid.c);return}
-        if action==4 || action==14{state.reset();applyFilters([],enabled:false);return}
+        if action==14{state.flags=[];updateFilter();showStatistics();grid.needsDisplay=true;return}
+        if action==4{state.reset();applyFilters([],enabled:false);return}
         if !state.hidden.isEmpty && action != 13{_=alert("请先显示全部行，避免修改隐藏数据。");return}
         let t=records,c=grid.c,area=grid.area
         let names=(0...max(t.right,c)).map{col($0)+"  "+String(t.value(0,$0).prefix(20))}

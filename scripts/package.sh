@@ -55,6 +55,13 @@ test -n "$installed"
 codesign --verify --strict --verbose "$installed"
 cmp "$bin" "$installed/Contents/MacOS/KongSheets"
 test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  test ! -e /Applications/KongSheets.app
+  sudo /usr/sbin/installer -verboseR -pkg "$PWD/$pkg" -target / | tee install.log
+  grep -E 'installer:%|installer:PHASE:' install.log
+  cmp "$bin" /Applications/KongSheets.app/Contents/MacOS/KongSheets
+  /Applications/KongSheets.app/Contents/MacOS/KongSheets --smoke-test
+fi
 cp "$pkg" stage/
 ln -s /Applications stage/Applications
 dmg="KongSheets-$version.dmg"

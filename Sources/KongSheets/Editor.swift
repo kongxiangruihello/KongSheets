@@ -79,7 +79,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
             assistant.hint.stringValue=calc.display(g.key)+"   "+reason
         }
         showStatistics()
-        let count=g.rows.count*g.cols.count
+        let count=(state.hidden.isEmpty ? g.rows.count:g.rows.filter{!state.hidden.contains($0)}.count)*g.cols.count
         if count>50000{status.stringValue="已选 \(count) 格";return}
         var n=0,sum=0.0
         for r in g.rows where !state.hidden.contains(r){for c in g.cols{if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
