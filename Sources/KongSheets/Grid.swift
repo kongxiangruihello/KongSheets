@@ -72,9 +72,17 @@ final class Grid:NSView {
     }
     func begin(_ text:String?){
         inline.stringValue=text ?? owner.formula.stringValue
-        inline.font = .systemFont(ofSize:14);inline.delegate=owner;inline.focusRingType = .none
+        inline.font = .systemFont(ofSize:14);inline.delegate=nil;inline.isEditable=true;inline.isSelectable=true;inline.focusRingType = .none
         inline.isBordered=true;inline.isBezeled=false
-        addSubview(inline);positionEditor();window?.makeFirstResponder(inline);inline.selectText(nil)
+        if inline.superview == nil{addSubview(inline)}
+        positionEditor()
+        guard let w=window,w.makeFirstResponder(inline),let field=inline.currentEditor() else{
+            inline.removeFromSuperview()
+            owner.formula.selectText(nil)
+            return
+        }
+        inline.delegate=owner
+        field.selectAll(nil)
     }
     override func draw(_ dirtyRect:NSRect){
         NSColor.textBackgroundColor.setFill();dirtyRect.fill()
@@ -156,7 +164,7 @@ final class Grid:NSView {
         case 36,76:owner.edit(nil)
         case 51,117:owner.clear()
         default:
-            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");if let field=inline.currentEditor(){field.keyDown(with:e)}}
+            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");if let field=inline.currentEditor() ?? owner.formula.currentEditor(){field.keyDown(with:e)}}
             else{super.keyDown(with:e)}
         }
     }
