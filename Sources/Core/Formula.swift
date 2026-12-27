@@ -244,3 +244,40 @@ public final class Calculator {
         }
     }
 }
+
+extension Book {
+    // Match sheet qualifiers while ignoring string literals, including escaped quotes.
+    private static let qualifier=try! NSRegularExpression(pattern:#""(?:[^"]|"")*"|('(?:[^']|'')+'|[\p{L}\p{N}_.]+)!"#)
+    private func sheetLinks(_ target:Int,_ visit:(Int,String,String,[NSRange])->Void){
+        let name=sheets[target].name
+        for (i,s) in sheets.enumerated(){
+            for (k,c) in s.cells where c.raw.hasPrefix("=") && c.raw.contains("!"){
+                let t=c.raw as NSString
+                let ranges=Self.qualifier.matches(in:c.raw,range:NSRange(location:0,length:t.length)).compactMap{match -> NSRange? in
+                    let range=match.range(at:1)
+                    guard range.location != NSNotFound else{return nil}
+                    var token=t.substring(with:range)
+                    if token.first=="'"{token=String(token.dropFirst().dropLast()).replacingOccurrences(of:"''",with:"'")}
+                    return token.caseInsensitiveCompare(name) == .orderedSame ? range:nil
+                }
+                if !ranges.isEmpty{visit(i,k,c.raw,ranges)}
+            }
+        }
+    }
+    public func referenced(_ target:Int)->Bool{
+        var found=false
+        sheetLinks(target){i,_,_,_ in if i != target{found=true}}
+        return found
+    }
+    public mutating func rename(_ target:Int,to name:String){
+        var changes=[(Int,String,String)]()
+        let escaped="'"+name.replacingOccurrences(of:"'",with:"''")+"'"
+        sheetLinks(target){i,k,raw,ranges in
+            let t=NSMutableString(string:raw)
+            for range in ranges.reversed(){t.replaceCharacters(in:range,with:escaped)}
+            changes.append((i,k,t as String))
+        }
+        for (i,k,new) in changes{sheets[i].cells[k]?.raw=new}
+        sheets[target].name=name
+    }
+}

@@ -26,6 +26,7 @@ func display(_ view:NSView,in window:NSWindow){
     NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo:base.leadingAnchor,constant:14),view.trailingAnchor.constraint(equalTo:base.trailingAnchor,constant:-14),view.topAnchor.constraint(equalTo:base.topAnchor,constant:12),view.bottomAnchor.constraint(equalTo:base.bottomAnchor,constant:-12)])
 }
 final class Editor:NSObject,NSTextFieldDelegate {
+    let assistant=FormulaAssistant()
     let query=NSSearchField(),replacement=NSTextField()
     weak var findRow:NSStackView?
     var book=Book(),index=0
@@ -53,33 +54,39 @@ final class Editor:NSObject,NSTextFieldDelegate {
         formula.delegate=self;formula.placeholderString="输入文字、数字或公式，例如 =SUM(B2:B10)"
         formula.font = .monospacedSystemFont(ofSize:14,weight:.regular)
         location.widthAnchor.constraint(equalToConstant:85).isActive=true
-        let line=stack([location,label("ƒx",16),formula])
+        let line=setupBar()
         formula.setContentHuggingPriority(.defaultLow,for:.horizontal)
         tabs.target=self;tabs.action=#selector(changeTab)
         let foot=stack([tabs,btn("＋"){$0.add()},btn("改名"){$0.rename()},btn("删除表"){$0.remove()},status])
-        let body=stack([top,bar,searchBar(),line,scroll,foot],true)
-        for v in [line,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
+        let body=stack([top,bar,searchBar(),line,assistant.hint,scroll,foot],true)
+        for v in [line,assistant.hint,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
         display(body,in:w);refresh();w.makeFirstResponder(grid)
     }
     @objc func scrolled(){grid.needsDisplay=true;grid.positionEditor()}
-    func refresh(){
-        calc=Calculator(sheet);grid.resizeGrid();grid.needsDisplay=true;info()
+    func refresh(_ changed:String?=nil){
+        if let key=changed{calc.update(book,sheet:index,key:key)}
+        else{calc=Calculator(book,index)}
+        grid.resizeGrid();grid.needsDisplay=true;info()
         tabs.removeAllItems();tabs.addItems(withTitles:book.sheets.map{$0.name});tabs.selectItem(at:index)
     }
     func info(){
         let g=grid
         location.stringValue=g.key
         formula.stringValue=sheet.cells[g.key]?.raw ?? ""
+        showHelp()
+        if formula.stringValue.hasPrefix("="),let reason=Functions.errors[calc.display(g.key)]{
+            assistant.hint.stringValue=calc.display(g.key)+"   "+reason
+        }
         let count=g.rows.count*g.cols.count
         if count>50000{status.stringValue="已选 \(count) 格";return}
         var n=0,sum=0.0
         for r in g.rows{for c in g.cols{if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
         status.stringValue="已选 \(count) 格    数值 \(n)    合计 \(number(sum))    平均 \(n==0 ? "—":number(sum/Double(n)))"
     }
-    func change(_ b:Book,_ i:Int){
+    func change(_ b:Book,_ i:Int,_ changed:String?=nil){
         let prior=book,old=index
-        undo.registerUndo(withTarget:self){$0.change(prior,old)}
-        book=b;index=i;refresh();mark()
+        undo.registerUndo(withTarget:self){$0.change(prior,old,changed)}
+        book=b;index=i;refresh(changed);mark()
     }
     func mark(){
         dirty=true;window.isDocumentEdited=true;pending?.cancel()
@@ -96,8 +103,14 @@ final class Editor:NSObject,NSTextFieldDelegate {
     func edit(_ value:String?){grid.begin(value)}
     func controlTextDidChange(_ obj:Notification){
         if (obj.object as? NSTextField) === grid.inline{formula.stringValue=grid.inline.stringValue}
+        showHelp(field)
     }
     func control(_ control:NSControl,textView:NSTextView,doCommandBy command:Selector)->Bool{
+        if command == #selector(NSResponder.insertTab(_:)),complete(textView){return true}
+        if command == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),control === formula{
+            assistant.height?.constant=82
+            textView.insertText("\n",replacementRange:textView.selectedRange());return true
+        }
         if command == #selector(NSResponder.cancelOperation(_:)){
             let original=sheet.cells[grid.key]?.raw ?? ""
             formula.stringValue=original;grid.inline.stringValue=original
@@ -109,7 +122,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         if (obj.object as? NSTextField) === grid.inline{
             let value=grid.inline.stringValue;grid.inline.delegate=nil;grid.inline.removeFromSuperview();formula.stringValue=value
         }
-        commit()
+        assistant.picking=nil;commit();info()
         let move=obj.userInfo?["NSTextMovement"] as? Int
         if move==NSTextMovement.return.rawValue || move==NSTextMovement.tab.rawValue{
             window.makeFirstResponder(grid)
@@ -120,7 +133,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     func commit(){
         var v=sheet.cells[grid.key] ?? Cell()
         guard v.raw != formula.stringValue else{return}
-        v.raw=formula.stringValue;var b=book;b.sheets[index].set(grid.key,v);change(b,index)
+        v.raw=formula.stringValue;var b=book;b.sheets[index].set(grid.key,v);change(b,index,grid.key)
     }
     func apply(_ f:(Cell)->Cell){
         guard grid.rows.count*grid.cols.count<=100000 else{_=alert("请分批操作，每次最多 10 万格");return}
@@ -150,6 +163,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         change(b,index)
     }
     func shift(_ rows:Bool,_ d:Int){
+        if book.referenced(index){_=alert("其他工作表引用了本表，请先调整跨表引用再插删行列。");return}
         do{var b=book;try b.sheets[index].shift(rows:rows,at:rows ? grid.r:grid.c,delta:d);change(b,index)}
         catch{_=alert(error.localizedDescription)}
     }
@@ -159,14 +173,14 @@ final class Editor:NSObject,NSTextFieldDelegate {
         while b.sheets.contains(where:{$0.name=="工作表\(n)"}){n+=1}
         b.sheets.append(Sheet("工作表\(n)"));change(b,b.sheets.count-1);grid.select(0,0)
     }
-    func remove(){if book.sheets.count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
+    func remove(){if book.referenced(index){_=alert("其他工作表仍在引用本表，无法删除。");return};if book.sheets.count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
     func rename(){
         let a=NSAlert(),f=NSTextField(frame:NSRect(x:0,y:0,width:240,height:24))
         f.stringValue=sheet.name;a.accessoryView=f;a.messageText="工作表名称";a.addButton(withTitle:"确定");a.addButton(withTitle:"取消")
         guard a.runModal() == .alertFirstButtonReturn else{return}
         let s=f.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !s.isEmpty,s.utf16.count<=31,!s.contains(where:{"[]:/\\?*".contains($0)}),!book.sheets.contains(where:{$0.name.lowercased()==s.lowercased()}) else{_=alert("名称无效或重复");return}
-        var b=book;b.sheets[index].name=s;change(b,index)
+        var b=book;b.rename(index,to:s);change(b,index)
     }
     func leave()->Bool{
         commit();guard dirty else{return true}

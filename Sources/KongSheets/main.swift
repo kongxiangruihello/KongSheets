@@ -60,6 +60,21 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             e.modify{$0.geometry.freezeRow=true}
             check(e.sheet.geometry.freezeRow,#"e.sheet.geometry.freezeRow"#)
             print("Inline editing, replacement, formatting and freezing passed")
+            e.grid.select(0,0);e.grid.select(0,1,true)
+            e.autoSum()
+            check(e.calc.display("C1")=="162","automatic sum")
+            e.grid.select(1,0)
+            e.expandFormula()
+            guard let fx=e.field else{trace("No formula editor");exit(1)}
+            fx.insertText("=SUM",replacementRange:NSRange(location:0,length:fx.string.utf16.count))
+            check(e.complete(fx),"function completion")
+            check(e.beginPick(0,0),"begin reference")
+            e.movePick(0,1);e.assistant.picking=nil
+            check(fx.string=="=SUM(A1:B1","drag range")
+            fx.insertText(")",replacementRange:fx.selectedRange())
+            w.makeFirstResponder(e.grid)
+            check(e.calc.display("A2")=="162","commit and recalculate")
+            check(e.assistant.highlight.count==1,"reference highlight")
             print("KongSheets smoke passed")
             exit(0)
         }

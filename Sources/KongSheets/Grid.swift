@@ -111,6 +111,10 @@ final class Grid:NSView {
             guard drawn.insert(k).inserted else{continue}
             let b=box(m)
             paint(b,owner.calc.display(k),owner.sheet.cells[k] ?? Cell(),area.overlaps(m),false)
+            for (region,color) in owner.assistant.highlight where region.overlaps(m){
+                color.withAlphaComponent(0.12).setFill();b.fill()
+                let path=NSBezierPath(rect:b.insetBy(dx:1,dy:1));path.lineWidth=1.4;color.setStroke();path.stroke()
+            }
             if m.contains(r,c){green.setStroke();let outline=NSBezierPath(rect:b.insetBy(dx:1,dy:1));outline.lineWidth=2;outline.stroke()}
         }}
         for row in rr{var b=box(Span(row,0,row,0));b.origin.x=view.minX;b.size.width=h.start;paint(b,String(row+1),Cell(),rows.contains(row),true)}
@@ -123,9 +127,10 @@ final class Grid:NSView {
         return(row,column)
     }
     override func mouseDown(with e:NSEvent){
-        window?.makeFirstResponder(self);owner.commit()
         let p=convert(e.locationInWindow,from:nil)
         let (row,column)=point(p),view=visibleRect
+        if p.y>=view.minY+v.start && p.x>=view.minX+h.start && owner.beginPick(row,column){return}
+        window?.makeFirstResponder(self);owner.commit()
         if p.y<view.minY+v.start || p.x<view.minX+h.start{
             let isRow=p.x<view.minX+h.start
             let axis=isRow ? v:h,i=isRow ? row:column,q=isRow ? p.y:p.x
@@ -142,6 +147,9 @@ final class Grid:NSView {
     }
     override func mouseDragged(with e:NSEvent){
         let p=convert(e.locationInWindow,from:nil)
+        if owner.assistant.picking != nil{
+            let (a,b)=point(p);owner.movePick(a,b);return
+        }
         if let d=drag{
             let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
             if d.row{model.heights[d.i]=max(20,min(400,n));v.update(model.heights)}
@@ -151,6 +159,7 @@ final class Grid:NSView {
         let (a,b)=point(p);select(a,b,true)
     }
     override func mouseUp(with e:NSEvent){
+        owner.assistant.picking=nil
         if drag != nil{drag=nil;let l=model;owner.modify{$0.geometry=l}}
     }
     override func keyDown(with e:NSEvent){
