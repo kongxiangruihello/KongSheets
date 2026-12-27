@@ -52,38 +52,50 @@ extension Book {
         var b=Book()
         let limit=Failure("文件超出编辑限制")
         var budget=64*1024*1024
-        func doc(_ path:String)throws->XMLElement {
+        func doc(_ path:String)throws->XMLDocument {
             guard let e=zip[path],e.uncompressedSize<=UInt64(budget) else{throw Failure("工作簿部件缺失或过大 \(path)")}
             var data=Data()
             _=try zip.extract(e){chunk in
                 budget-=chunk.count;guard budget>=0 else{throw limit};data.append(chunk)
             }
-            guard let root=try XMLDocument(data:data,options:[.nodeLoadExternalEntitiesNever,.nodePreserveWhitespace]).rootElement() else{throw Failure("无效的 XML")}
+            let root=try XMLDocument(data:data,options:[.nodeLoadExternalEntitiesNever,.nodePreserveWhitespace]);guard root.rootElement() != nil else{throw Failure("无效的 XML")}
             return root
         }
         func attr(_ n:XMLNode,_ k:String)->String{(n as? XMLElement)?.attribute(forName:k)?.stringValue ?? ""}
-        func txt(_ n:XMLNode)throws->String{try n.nodes(forXPath:".//*[local-name()='t']").compactMap{$0.stringValue}.joined()}
-        let shared=zip["xl/sharedStrings.xml"] == nil ? [] : try doc("xl/sharedStrings.xml").nodes(forXPath:"//*[local-name()='si']").map(txt)
-        let links=try doc("xl/_rels/workbook.xml.rels").nodes(forXPath:"//*[local-name()='Relationship']")
+        func kids(_ n:XMLNode,_ tag:String)->[XMLNode]{
+            (n.children ?? []).filter{$0.kind == .element && $0.localName==tag}
+        }
+        func txt(_ n:XMLNode)->String{
+            let runs=kids(n,"r").flatMap{kids($0,"t")}
+            return (kids(n,"t")+runs).compactMap{$0.stringValue}.joined()
+        }
+        var shared=[String]()
+        if zip["xl/sharedStrings.xml"] != nil{
+            let strings=try doc("xl/sharedStrings.xml")
+            shared=kids(strings.rootElement()!,"si").map(txt)
+        }
+        let relations=try doc("xl/_rels/workbook.xml.rels")
+        let links=kids(relations.rootElement()!,"Relationship")
         let wb=try doc("xl/workbook.xml")
         let own=zip["xl/kongsheets.xml"] != nil
         b.sheets=[]
-        for node in try wb.nodes(forXPath:"//*[local-name()='sheet']") {
+        for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
             guard !id.isEmpty,let link=links.first(where:{attr($0,"Id")==id}) else{throw Failure("工作表引用缺失")}
             let target=attr(link,"Target")
             let root=try doc(target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target)
             var s=Sheet(attr(node,"name"))
-            for n in try root.nodes(forXPath:"//*[local-name()='sheetData']/*[local-name()='row']/*[local-name()='c']"){
+            let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
+            for n in rows.flatMap({kids($0,"c")}){
                 let k=attr(n,"r")
                 guard let (y,x)=pos(k),y<100000,x<256 else{throw limit}
-                var v=try n.nodes(forXPath:"./*[local-name()='v']").first?.stringValue ?? ""
-                if let f=try n.nodes(forXPath:"./*[local-name()='f']").first {
+                var v=kids(n,"v").first?.stringValue ?? ""
+                if let f=kids(n,"f").first {
                     guard let expr=f.stringValue,!expr.isEmpty else{throw Failure("暂不支持共享公式，请在 Excel 中转换后再打开。")}
                     v="="+expr
                 }else if attr(n,"t")=="s" {
                     guard let i=Int(v),shared.indices.contains(i) else{throw Failure("共享字符串索引错误")};v=shared[i]
-                }else if attr(n,"t")=="inlineStr"{v=try txt(n)}
+                }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined()}
                 let style=Int(attr(n,"s")) ?? 0
                 s.set(k,Cell(v,own && (0...7).contains(style) ? style:0))
             }
