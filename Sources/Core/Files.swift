@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import ZIPFoundation
 
-private func xml(_ s:String)->String {
+func xml(_ s:String)->String {
     s.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"<",with:"&lt;").replacingOccurrences(of:">",with:"&gt;").replacingOccurrences(of:"\"",with:"&quot;").replacingOccurrences(of:"\r",with:"&#13;")
 }
 private let ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -77,7 +77,7 @@ extension Book {
         let relations=try doc("xl/_rels/workbook.xml.rels")
         let links=kids(relations.rootElement()!,"Relationship")
         let wb=try doc("xl/workbook.xml")
-        let own=zip["xl/kongsheets.xml"] != nil
+        let formats:[Format]=zip["xl/styles.xml"] == nil ? [] : try readStyles(doc("xl/styles.xml").rootElement()!)
         b.sheets=[]
         for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
@@ -85,6 +85,7 @@ extension Book {
             let target=attr(link,"Target")
             let root=try doc(target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target)
             var s=Sheet(attr(node,"name"))
+            s.geometry=try Layout.read(root.rootElement()!)
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
             for n in rows.flatMap({kids($0,"c")}){
                 let k=attr(n,"r")
@@ -97,7 +98,7 @@ extension Book {
                     guard let i=Int(v),shared.indices.contains(i) else{throw Failure("共享字符串索引错误")};v=shared[i]
                 }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined()}
                 let style=Int(attr(n,"s")) ?? 0
-                s.set(k,Cell(v,own && (0...7).contains(style) ? style:0))
+                s.set(k,formats.indices.contains(style) ? formats[style].cell(v):Cell(v))
             }
             b.sheets.append(s)
         }
@@ -107,7 +108,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard rename(staging.path,url.path)==0 else{
@@ -126,35 +127,33 @@ extension Book {
         var types="<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'><Default Extension='rels' ContentType='application/vnd.openxmlformats-package.relationships+xml'/><Default Extension='xml' ContentType='application/xml'/><Override PartName='/xl/workbook.xml' ContentType='\(mime).sheet.main+xml'/><Override PartName='/xl/styles.xml' ContentType='\(mime).styles+xml'/>"
         var wb="<workbook xmlns='\(ns)' xmlns:r='\(rel)'><sheets>"
         var links="<Relationships xmlns='\(pkg)'><Relationship Id='style' Type='\(rel)/styles' Target='styles.xml'/>"
+        var table=Styles()
         for (i,s) in sheets.enumerated(){
             let path="worksheets/sheet\(i+1).xml"
             types+="<Override PartName='/xl/\(path)' ContentType='\(mime).worksheet+xml'/>"
             wb+="<sheet name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
             links+="<Relationship Id='rId\(i+1)' Type='\(rel)/worksheet' Target='\(path)'/>"
-            var body="<worksheet xmlns='\(ns)'><sheetData>"
+            var body="<worksheet xmlns='\(ns)'>\(s.geometry.headings)<sheetData>"
             let groups=Dictionary(grouping:s.cells.keys){pos($0)!.0}
-            for r in groups.keys.sorted(){
-                body+="<row r='\(r+1)'>"
-                for k in groups[r]!.sorted(by:{pos($0)!.1<pos($1)!.1}){
+            for r in Set(groups.keys).union(s.geometry.heights.keys).sorted(){
+                let h=s.geometry.heights[r].map{" ht='\(Double($0)*0.75)' customHeight='1'"} ?? ""
+                body+="<row\(h) r='\(r+1)'>"
+                for k in (groups[r] ?? []).sorted(by:{pos($0)!.1<pos($1)!.1}){
                     let cell=s.cells[k]!,v=cell.raw
-                    body+="<c r='\(k)' s='\(cell.style)'"
+                    body+="<c r='\(k)' s='\(table.index(cell))'"
                     if v.first=="="{body+="><f>\(xml(String(v.dropFirst())))</f></c>"}
                     else if Double(v)?.isFinite==true,v.count<=15,v.range(of:"^-?(0|[1-9][0-9]*)([.][0-9]+)?$",options:.regularExpression) != nil{body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
                 body+="</row>"
             }
-            try add("xl/"+path,body+"</sheetData></worksheet>")
+            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)</worksheet>")
         }
         try add("xl/kongsheets.xml","<KongSheets/>")
         try add("[Content_Types].xml",types+"</Types>")
         try add("xl/workbook.xml",wb+"</sheets><calcPr fullCalcOnLoad='1'/></workbook>")
         try add("xl/_rels/workbook.xml.rels",links+"</Relationships>")
-        var styles="<styleSheet xmlns='\(ns)'><fonts count='4'>"
-        for i in 0..<4 {styles+="<font>"+(i&1==1 ? "<b/>":"")+(i&2==2 ? "<i/>":"")+"<sz val='12'/><name val='Arial'/></font>"}
-        styles+="<"+"/fonts><fills count='3'><fill><patternFill patternType='none'/></fill><fill><patternFill patternType='gray125'/></fill><fill><patternFill patternType='solid'><fgColor rgb='FFD5F2E4'/></patternFill></fill></fills><borders count='1'><border/></borders><cellStyleXfs count='1'><xf numFmtId='0' fontId='0' fillId='0' borderId='0'/></cellStyleXfs><cellXfs count='8'>"
-        for i in 0..<8 {styles+="<xf numFmtId='0' fontId='\(i%4)' fillId='\(i>=4 ? 2:0)' borderId='0' xfId='0' applyFont='1' applyFill='1'/>"}
-        try add("xl/styles.xml",styles+"</cellXfs><cellStyles count='1'><cellStyle name='Normal' xfId='0' builtinId='0'/></cellStyles></styleSheet>")
+        try add("xl/styles.xml",table.xmlText())
         guard let data=z.data else{throw Failure("工作簿打包失败")};return data
     }
 }
