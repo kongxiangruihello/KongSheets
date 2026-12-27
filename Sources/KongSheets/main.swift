@@ -20,6 +20,23 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("返回首页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a")])
         NSApp.mainMenu=main
+        if CommandLine.arguments.contains("--smoke-test"){
+            home()
+            var sample=Book()
+            sample.sheets[0].set("A1",Cell("75"))
+            sample.sheets[0].set("B1",Cell("=A1+10"))
+            let e=Editor(w,sample,"Smoke")
+            w.contentView?.layoutSubtreeIfNeeded()
+            precondition(e.calc.display("B1")=="85")
+            e.grid.select(0,1)
+            precondition(e.formula.stringValue=="=A1+10")
+            e.formula.stringValue="=A1+20";e.commit()
+            precondition(e.calc.display("B1")=="95")
+            e.undo.undo()
+            precondition(e.calc.display("B1")=="85")
+            print("KongSheets smoke passed")
+            exit(0)
+        }
         if editor==nil{home()}
         w.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         if defaults.object(forKey:"auto") as? Bool ?? true {Updater.check(false)}
