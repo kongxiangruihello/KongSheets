@@ -77,7 +77,12 @@ extension Book {
         let relations=try doc("xl/_rels/workbook.xml.rels")
         let links=kids(relations.rootElement()!,"Relationship")
         let wb=try doc("xl/workbook.xml")
-        let formats:[Format]=zip["xl/styles.xml"] == nil ? [] : try readStyles(doc("xl/styles.xml").rootElement()!)
+        var formats=[Format](),colors=[String]()
+        if zip["xl/styles.xml"] != nil{
+            let styles=try doc("xl/styles.xml")
+            formats=readStyles(styles.rootElement()!)
+            colors=DataRule.colors(styles.rootElement()!)
+        }
         b.sheets=[]
         for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
@@ -85,6 +90,7 @@ extension Book {
             let target=attr(link,"Target")
             let root=try doc(target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target)
             var s=Sheet(attr(node,"name"))
+            s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
             for n in rows.flatMap({kids($0,"c")}){
@@ -108,7 +114,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -147,7 +153,7 @@ extension Book {
                 }
                 body+="</row>"
             }
-            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)</worksheet>")
+            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))</worksheet>")
         }
         try add("xl/kongsheets.xml","<KongSheets/>")
         try add("[Content_Types].xml",types+"</Types>")

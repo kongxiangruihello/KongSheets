@@ -34,7 +34,7 @@ struct Styles {
         }
         let edge=["left","right","top","bottom"].map{"<\($0) style='thin'><color rgb='FF54756B'/></\($0)>"}.joined()
         return """
-        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="2"><border/><border>\(edge)</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="2"><border/><border>\(edge)</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
         """
     }
 }
