@@ -1,6 +1,7 @@
 set -euo pipefail
 tag=v0.1.0
 file=KongSheets-0.1.0.dmg
+if gh release view "$tag" > /dev/null 2>&1; then echo "Version already published"; exit 0; fi
 gh release create "$tag" "$file" SHA256SUMS.txt --target "$GITHUB_SHA" --title "KongSheets 0.1.0" --notes-file RELEASE.md --latest
 gh release view "$tag" --json url,assets,isDraft,isPrerelease
 mkdir verify
