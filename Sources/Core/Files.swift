@@ -111,7 +111,7 @@ extension Book {
         guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
-        guard rename(staging.path,url.path)==0 else{
+        guard Darwin.rename(staging.path,url.path)==0 else{
             let code=errno
             unlink(staging.path)
             throw NSError(domain:NSPOSIXErrorDomain,code:Int(code))
