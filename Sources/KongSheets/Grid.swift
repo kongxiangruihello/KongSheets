@@ -1,76 +1,162 @@
 import AppKit
 import Core
 let green=NSColor(srgbRed:0.10,green:0.43,blue:0.32,alpha:1)
+func tint(_ hex:String?)->NSColor? {
+    guard let s=hex,let n=Int(s,radix:16) else{return nil}
+    return NSColor(srgbRed:CGFloat(n>>16)/255,green:CGFloat((n>>8)&255)/255,blue:CGFloat(n&255)/255,alpha:1)
+}
+private struct Axis {
+    let start:CGFloat,step:Int,count:Int
+    var stops=[CGFloat]()
+    init(_ start:CGFloat,_ step:Int,_ count:Int){self.start=start;self.step=step;self.count=count}
+    mutating func update(_ sizes:[Int:Int]){
+        stops=[start]
+        if let end=sizes.keys.max(){for i in 0...min(end,count-1){stops.append(stops.last!+CGFloat(sizes[i] ?? step))}}
+    }
+    func at(_ i:Int)->CGFloat {
+        if stops.isEmpty{return start+CGFloat(step*i)}
+        if i<stops.count{return stops[i]}
+        return stops.last!+CGFloat(step*(i-stops.count+1))
+    }
+    func hit(_ p:CGFloat)->Int {
+        var l=0,h=count
+        while h-l>1{let m=(l+h)/2;if at(m)>p{h=m}else{l=m}}
+        return l
+    }
+    func visible(_ offset:CGFloat,_ end:CGFloat,_ fixed:Bool)->[Int]{
+        var result=Array(hit(offset+start)...hit(max(offset+start,end)))
+        if fixed{result.removeAll{$0==0};result.append(0)}
+        return result
+    }
+}
 final class Grid:NSView {
     weak var owner:Editor!
     var r=0,c=0,y=0,x=0
     var rows:ClosedRange<Int>{min(r,y)...max(r,y)}
     var cols:ClosedRange<Int>{min(c,x)...max(c,x)}
+    var area:Span{Span(r,c,y,x)}
     var key:String{address(r,c)}
-    var width:CGFloat=120
-    let height:CGFloat=26
+    private var h=Axis(52,120,256),v=Axis(28,28,100000)
+    private var model=Layout()
+    private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
+    var inline=NSTextField()
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
-    func rect(_ row:Int,_ column:Int)->NSRect {
-        NSRect(x:52+CGFloat(column)*width,y:height*CGFloat(row+1),width:width,height:height)
+    func resizeGrid(){
+        let m=owner.sheet.geometry
+        if h.stops.isEmpty || model.widths != m.widths{h.update(m.widths)}
+        if v.stops.isEmpty || model.heights != m.heights{v.update(m.heights)}
+        model=m;setFrameSize(NSSize(width:h.at(256),height:v.at(100000)))
     }
-    func resizeGrid(){setFrameSize(NSSize(width:52+width*256,height:height*100001))}
+    func span(_ row:Int,_ column:Int)->Span{
+        model.merges.first{$0.contains(row,column)} ?? Span(row,column,row,column)
+    }
+    func box(_ m:Span)->NSRect{
+        let dx=model.freezeCol && m.left==0 ? visibleRect.minX:0
+        let dy=model.freezeRow && m.top==0 ? visibleRect.minY:0
+        return NSRect(x:h.at(m.left)+dx,y:v.at(m.top)+dy,width:h.at(m.right+1)-h.at(m.left),height:v.at(m.bottom+1)-v.at(m.top))
+    }
     func select(_ row:Int,_ column:Int,_ extend:Bool=false){
         y=max(0,min(row,99999));x=max(0,min(column,255))
-        if !extend{r=y;c=x}
-        scrollToVisible(rect(y,x));needsDisplay=true;owner.info()
+        if !extend{
+            let m=span(y,x);r=m.top;c=m.left;y=r;x=c
+        }
+        var target=box(Span(y,x,y,x))
+        let left=h.at(model.freezeCol && x>0 ? 1:0),top=v.at(model.freezeRow && y>0 ? 1:0)
+        target.origin.x-=left;target.size.width+=left
+        target.origin.y-=top;target.size.height+=top
+        scrollToVisible(target);needsDisplay=true;owner.info()
+    }
+    func positionEditor(){
+        if inline.superview != nil{inline.frame=box(span(r,c)).insetBy(dx:1,dy:1)}
+    }
+    func begin(_ text:String?){
+        inline.stringValue=text ?? owner.formula.stringValue
+        inline.font = .systemFont(ofSize:14);inline.delegate=owner;inline.focusRingType = .none
+        inline.isBordered=true;inline.isBezeled=false
+        addSubview(inline);positionEditor();window?.makeFirstResponder(inline);inline.selectText(nil)
     }
     override func draw(_ dirtyRect:NSRect){
         NSColor.textBackgroundColor.setFill();dirtyRect.fill()
-        let v=visibleRect
-        let start=max(0,Int(v.minY/height)-1),end=min(99999,Int(v.maxY/height))
-        let first=max(0,Int((v.minX-52)/width)),last=min(255,Int(v.maxX/width))
-        func paint(_ box:NSRect,_ value:String,_ style:Int,_ selected:Bool,_ header:Bool){
-            if header || selected || style&4 != 0 {
-                (selected ? green.withAlphaComponent(0.18):header ? NSColor.windowBackgroundColor:green.withAlphaComponent(0.10)).setFill();box.fill()
-            }
-            NSColor.gridColor.setStroke();NSBezierPath(rect:box).stroke()
+        let view=visibleRect
+        let rr=v.visible(view.minY,view.maxY,model.freezeRow),cc=h.visible(view.minX,view.maxX,model.freezeCol)
+        func paint(_ b:NSRect,_ value:String,_ cell:Cell,_ selected:Bool,_ header:Bool){
+            let background=tint(cell.fill) ?? (cell.style&4==4 ? tint("D5F2E4"):nil)
+            (header ? NSColor.windowBackgroundColor:background ?? NSColor.textBackgroundColor).setFill();b.fill()
+            if selected{green.withAlphaComponent(0.13).setFill();b.fill()}
+            (cell.border==true ? green:NSColor.gridColor).setStroke()
+            let frame=NSBezierPath(rect:b);frame.lineWidth=cell.border==true ? 1.5:0.6;frame.stroke()
+            if value.isEmpty{return}
             let p=NSMutableParagraphStyle();p.lineBreakMode = .byTruncatingTail
             p.alignment=header ? .center:Double(value) != nil ? .right:.left
-            var font=NSFont.systemFont(ofSize:header ? 11:13,weight:style&1==1 ? .bold:.regular)
-            if style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
-            (value as NSString).draw(in:box.insetBy(dx:6,dy:4),withAttributes:[.font:font,.foregroundColor:header ? NSColor.secondaryLabelColor:NSColor.labelColor,.paragraphStyle:p])
+            let size=header ? CGFloat(11):CGFloat(cell.size ?? 12)
+            var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
+            if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}
+            if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
+            let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil ? .labelColor:.black))
+            let text=cell.formatted(value)
+            (text as NSString).draw(in:b.insetBy(dx:5,dy:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
         }
-        guard start<=end,first<=last else{return}
-        for row in start...end {
-            for column in first...last {
-                let k=address(row,column)
-                paint(rect(row,column),owner.calc.display(k),owner.sheet.cells[k]?.style ?? 0,rows.contains(row) && cols.contains(column),false)
-            }
-        }
-        green.setStroke();let outline=NSBezierPath(rect:rect(rows.lowerBound,cols.lowerBound).union(rect(rows.upperBound,cols.upperBound)));outline.lineWidth=2;outline.stroke()
-        for row in start...end{var b=rect(row,0);b.origin.x=v.minX;b.size.width=52;paint(b,String(row+1),0,rows.contains(row),true)}
-        for column in first...last{var b=rect(0,column);b.origin.y=v.minY;paint(b,col(column),0,cols.contains(column),true)}
-        paint(NSRect(x:v.minX,y:v.minY,width:52,height:height),"",0,false,true)
+        var drawn=Set<String>()
+        for row in rr{for column in cc{
+            let m=span(row,column),k=m.first
+            guard drawn.insert(k).inserted else{continue}
+            let b=box(m)
+            paint(b,owner.calc.display(k),owner.sheet.cells[k] ?? Cell(),area.overlaps(m),false)
+            if m.contains(r,c){green.setStroke();let outline=NSBezierPath(rect:b.insetBy(dx:1,dy:1));outline.lineWidth=2;outline.stroke()}
+        }}
+        for row in rr{var b=box(Span(row,0,row,0));b.origin.x=view.minX;b.size.width=h.start;paint(b,String(row+1),Cell(),rows.contains(row),true)}
+        for column in cc{var b=box(Span(0,column,0,column));b.origin.y=view.minY;b.size.height=v.start;paint(b,col(column),Cell(),cols.contains(column),true)}
+        paint(NSRect(x:view.minX,y:view.minY,width:h.start,height:v.start),"",Cell(),false,true)
+    }
+    func point(_ p:NSPoint)->(Int,Int){
+        let row=model.freezeRow && p.y<visibleRect.minY+v.at(1) ? 0:v.hit(p.y)
+        let column=model.freezeCol && p.x<visibleRect.minX+h.at(1) ? 0:h.hit(p.x)
+        return(row,column)
     }
     override func mouseDown(with e:NSEvent){
-        owner.commit();window?.makeFirstResponder(self)
+        window?.makeFirstResponder(self);owner.commit()
         let p=convert(e.locationInWindow,from:nil)
-        if p.x<visibleRect.minX+52 || p.y<visibleRect.minY+height{return}
-        select(Int(p.y/height)-1,Int((p.x-52)/width),e.modifierFlags.contains(.shift))
+        let (row,column)=point(p),view=visibleRect
+        if p.y<view.minY+v.start || p.x<view.minX+h.start{
+            let isRow=p.x<view.minX+h.start
+            let axis=isRow ? v:h,i=isRow ? row:column,q=isRow ? p.y:p.x
+            for j in [i-1,i] where j>=0 {
+                let b=box(isRow ? Span(j,0,j,0):Span(0,j,0,j))
+                if abs(q-(isRow ? b.maxY:b.maxX))<6{
+                    drag=(isRow,j,q,Int(axis.at(j+1)-axis.at(j)));return
+                }
+            }
+            return
+        }
+        select(row,column,e.modifierFlags.contains(.shift))
         if e.clickCount==2{owner.edit(nil)}
     }
     override func mouseDragged(with e:NSEvent){
         let p=convert(e.locationInWindow,from:nil)
-        select(Int(p.y/height)-1,Int((p.x-52)/width),true)
+        if let d=drag{
+            let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
+            if d.row{model.heights[d.i]=max(20,min(400,n));v.update(model.heights)}
+            else{model.widths[d.i]=max(38,min(700,n));h.update(model.widths)}
+            needsDisplay=true;return
+        }
+        let (a,b)=point(p);select(a,b,true)
+    }
+    override func mouseUp(with e:NSEvent){
+        if drag != nil{drag=nil;let l=model;owner.modify{$0.geometry=l}}
     }
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
         switch e.keyCode {
         case 123:select(y,x-1,ext)
-        case 124:select(y,x+1,ext)
-        case 125:select(y+1,x,ext)
+        case 124:select(y,ext ? x+1:span(r,c).right+1,ext)
+        case 125:select(ext ? y+1:span(r,c).bottom+1,x,ext)
         case 126:select(y-1,x,ext)
         case 48:select(r,c+(ext ? -1:1))
         case 36,76:owner.edit(nil)
         case 51,117:owner.clear()
         default:
-            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");if let field=owner.formula.currentEditor(){field.keyDown(with:e)}}
+            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");if let field=inline.currentEditor(){field.keyDown(with:e)}}
             else{super.keyDown(with:e)}
         }
     }

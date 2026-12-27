@@ -18,7 +18,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
         menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("返回首页","back","w")])
-        menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a")])
+        menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){
             home()
@@ -41,6 +41,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         w.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         if defaults.object(forKey:"auto") as? Bool ?? true {Updater.check(false)}
     }
+    @objc func findCells(_ s:Any?){editor?.toggleFind()}
     @objc func updates(_ s:Any?){Updater.check(true)}
     @objc func settings(_ s:Any?){
         let flag=defaults.object(forKey:"auto") as? Bool ?? true

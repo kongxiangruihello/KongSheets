@@ -26,6 +26,8 @@ func display(_ view:NSView,in window:NSWindow){
     NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo:base.leadingAnchor,constant:14),view.trailingAnchor.constraint(equalTo:base.trailingAnchor,constant:-14),view.topAnchor.constraint(equalTo:base.topAnchor,constant:12),view.bottomAnchor.constraint(equalTo:base.bottomAnchor,constant:-12)])
 }
 final class Editor:NSObject,NSTextFieldDelegate {
+    let query=NSSearchField(),replacement=NSTextField()
+    weak var findRow:NSStackView?
     var book=Book(),index=0
     var sheet:Sheet{book.sheets[index]}
     var calc=Calculator(Sheet(""))
@@ -45,9 +47,9 @@ final class Editor:NSObject,NSTextFieldDelegate {
         scroll.contentView.postsBoundsChangedNotifications=true
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
         let brand=label("KongSheets",18);brand.textColor=green
-        func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.commit();f(e)}}}
-        let top=stack([brand,btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){e in _=e.save()},btn("另存为"){e in _=e.save(true)},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
-        let bar=stack([btn("粗体"){$0.format(1)},btn("斜体"){$0.format(2)},btn("底色"){$0.format(4)},btn("插入行"){$0.shift(true,1)},btn("删除行"){$0.shift(true,-1)},btn("插入列"){$0.shift(false,1)},btn("删除列"){$0.shift(false,-1)},btn("列宽 −"){$0.width(-20)},btn("列宽 +"){$0.width(20)}])
+        func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.window.makeFirstResponder(e.grid);e.commit();f(e)}}}
+        let top=stack([brand,btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){e in _=e.save()},btn("另存为"){e in _=e.save(true)},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("查找"){$0.toggleFind()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
+        let bar=tools()
         formula.delegate=self;formula.placeholderString="输入文字、数字或公式，例如 =SUM(B2:B10)"
         formula.font = .monospacedSystemFont(ofSize:14,weight:.regular)
         location.widthAnchor.constraint(equalToConstant:85).isActive=true
@@ -55,14 +57,13 @@ final class Editor:NSObject,NSTextFieldDelegate {
         formula.setContentHuggingPriority(.defaultLow,for:.horizontal)
         tabs.target=self;tabs.action=#selector(changeTab)
         let foot=stack([tabs,btn("＋"){$0.add()},btn("改名"){$0.rename()},btn("删除表"){$0.remove()},status])
-        let body=stack([top,bar,line,scroll,foot],true)
+        let body=stack([top,bar,searchBar(),line,scroll,foot],true)
         for v in [line,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
         display(body,in:w);refresh();w.makeFirstResponder(grid)
     }
-    @objc func scrolled(){grid.needsDisplay=true}
-    func width(_ n:CGFloat){grid.width=min(400,max(60,grid.width+n));grid.resizeGrid();grid.needsDisplay=true}
+    @objc func scrolled(){grid.needsDisplay=true;grid.positionEditor()}
     func refresh(){
-        calc=Calculator(sheet);grid.needsDisplay=true;info()
+        calc=Calculator(sheet);grid.resizeGrid();grid.needsDisplay=true;info()
         tabs.removeAllItems();tabs.addItems(withTitles:book.sheets.map{$0.name});tabs.selectItem(at:index)
     }
     func info(){
@@ -92,10 +93,29 @@ final class Editor:NSObject,NSTextFieldDelegate {
         }catch{status.stringValue="恢复副本保存失败，请立即另存为"}
     }
     func clean(){dirty=false;pending?.cancel();window.isDocumentEdited=false;try? FileManager.default.removeItem(at:Self.recovery)}
-    func edit(_ value:String?){formula.selectText(nil);if let v=value{formula.stringValue=v}}
+    func edit(_ value:String?){grid.begin(value)}
+    func controlTextDidChange(_ obj:Notification){
+        if (obj.object as? NSTextField) === grid.inline{formula.stringValue=grid.inline.stringValue}
+    }
+    func control(_ control:NSControl,textView:NSTextView,doCommandBy command:Selector)->Bool{
+        if command == #selector(NSResponder.cancelOperation(_:)){
+            let original=sheet.cells[grid.key]?.raw ?? ""
+            formula.stringValue=original;grid.inline.stringValue=original
+            window.makeFirstResponder(grid);return true
+        }
+        return false
+    }
     func controlTextDidEndEditing(_ obj:Notification){
+        if (obj.object as? NSTextField) === grid.inline{
+            formula.stringValue=grid.inline.stringValue;grid.inline.removeFromSuperview()
+        }
         commit()
-        if obj.userInfo?["NSTextMovement"] as? Int == NSTextMovement.return.rawValue {window.makeFirstResponder(grid);grid.select(grid.r+1,grid.c)}
+        let move=obj.userInfo?["NSTextMovement"] as? Int
+        if move==NSTextMovement.return.rawValue || move==NSTextMovement.tab.rawValue{
+            window.makeFirstResponder(grid)
+            let m=grid.span(grid.r,grid.c)
+            if move==NSTextMovement.tab.rawValue{grid.select(grid.r,m.right+1)}else{grid.select(m.bottom+1,grid.c)}
+        }
     }
     func commit(){
         var v=sheet.cells[grid.key] ?? Cell()
@@ -108,8 +128,8 @@ final class Editor:NSObject,NSTextFieldDelegate {
         for r in grid.rows{for c in grid.cols{let k=address(r,c);b.sheets[index].set(k,f(sheet.cells[k] ?? Cell()))}}
         change(b,index)
     }
-    func format(_ mask:Int){apply{Cell($0.raw,$0.style ^ mask)}}
-    func clear(){apply{_ in Cell()}}
+    func format(_ mask:Int){style{$0.style ^= mask}}
+    func clear(){style{$0.raw=""}}
     @discardableResult func copyCells()->Bool{
         guard grid.rows.count*grid.cols.count<=100000 else{return false}
         let cells=grid.rows.map{r in grid.cols.map{c in sheet.cells[address(r,c)] ?? Cell()}}
@@ -123,6 +143,8 @@ final class Editor:NSObject,NSTextFieldDelegate {
         let own=p.data(forType:.init("org.kongoffice.cells")).flatMap{try? JSONDecoder().decode([[Cell]].self,from:$0)}
         let cells=own ?? Book.table(text,separator:"\t").map{$0.map{Cell($0)}}
         guard grid.r+cells.count<=100000,cells.allSatisfy({grid.c+$0.count<=256}) else{_=alert("粘贴范围过大");return}
+        let target=Span(grid.r,grid.c,grid.r+max(0,cells.count-1),grid.c+max(0,(cells.map{$0.count}.max() ?? 1)-1))
+        if sheet.geometry.merges.contains(where:{$0.overlaps(target)}) && (target.bottom != grid.r || target.right != grid.c){_=alert("请先拆分粘贴区域内的合并单元格");return}
         var b=book
         for (r,row) in cells.enumerated(){for (c,v) in row.enumerated(){b.sheets[index].set(address(grid.r+r,grid.c+c),v)}}
         change(b,index)

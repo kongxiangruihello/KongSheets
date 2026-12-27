@@ -1,0 +1,102 @@
+import AppKit
+import Core
+
+final class Choices:NSPopUpButton {
+    var handle:(Int)->Void={_ in}
+    init(_ title:String,_ items:[String],_ f:@escaping(Int)->Void){
+        super.init(frame:.zero,pullsDown:true)
+        addItem(withTitle:title);addItems(withTitles:items);handle=f
+        target=self;action=#selector(pick)
+        font = .systemFont(ofSize:12)
+    }
+    required init?(coder:NSCoder){fatalError()}
+    @objc private func pick(){let i=indexOfSelectedItem;if i>0{handle(i-1)}}
+}
+
+extension Editor {
+    func modify(_ action:(inout Sheet)throws->Void){
+        var b=book
+        do{try action(&b.sheets[index]);change(b,index)}catch{_=alert(error.localizedDescription)}
+    }
+    func style(_ action:(inout Cell)->Void){
+        apply{cell in var v=cell;action(&v);return v}
+    }
+    func tools()->NSStackView{
+        func menu(_ name:String,_ items:[String],_ f:@escaping(Editor,Int)->Void)->Choices{
+            Choices(name,items){[weak self] i in
+                guard let e=self else{return}
+                e.window.makeFirstResponder(e.grid);e.commit();f(e,i)
+            }
+        }
+        let fonts=["系统默认","苹方","宋体","黑体","楷体","Helvetica","Times New Roman","Menlo"]
+        let names:[String?]=[nil,"PingFangSC-Regular","STSong","STHeitiSC-Light","STKaiti","Helvetica","TimesNewRomanPSMT","Menlo-Regular"]
+        let sizes=[9,10,11,12,13,14,16,18,20,24,28,32,36]
+        let ink:[String?]=[nil,"101918","216B52","1C5490","AB382C","81439B","FFFFFF"]
+        let fill:[String?]=[nil,"D5F2E4","DBEAFE","FFF2BB","FFDAD6","EEE4FF","216B52"]
+        let fontMenu=menu("字体",fonts){e,i in e.style{$0.face=names[i]}}
+        let sizeMenu=menu("字号",sizes.map{String($0)}){e,i in e.style{$0.size=sizes[i]==12 ? nil:sizes[i]}}
+        let colorMenu=menu("字色",["自动","墨黑","松绿","靛蓝","朱红","紫色","白色"]){e,i in e.style{$0.ink=ink[i]}}
+        let fillMenu=menu("底色",["无","青玉","浅蓝","杏黄","浅红","淡紫","松绿"]){e,i in
+            e.style{v in v.style &= 3;v.fill=fill[i];if i==1{v.style |= 4;v.fill=nil}}
+        }
+        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式"]){e,i in
+            e.style{v in
+                switch i{
+                case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i]
+                case 4:v.border=true
+                case 5:v.border=nil
+                default:v=Cell(v.raw)
+                }
+            }
+        }
+        let merge=menu("合并",["合并所选区域","拆分所选区域"]){e,i in
+            let area=e.grid.area
+            e.modify{s in if i==0{try s.merge(area)}else{s.geometry.merges.removeAll{$0.overlaps(area)}}}
+            e.grid.select(area.top,area.left)
+        }
+        let fillTool=menu("填充",["向下填充","向右填充","向下生成等差序列","向右生成等差序列"]){e,i in
+            e.modify{try $0.fill(e.grid.area,across:i%2==1,series:i>=2)}
+        }
+        let freeze=menu("冻结",["冻结首行","冻结首列","冻结首行与首列","取消冻结"]){e,i in
+            e.modify{s in s.geometry.freezeRow=i==0 || i==2;s.geometry.freezeCol=i==1 || i==2}
+        }
+        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽"]){e,i in
+            if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
+            else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}
+        }
+        let bar=stack([fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
+        bar.spacing=4;return bar
+    }
+    func searchBar()->NSStackView{
+        query.placeholderString="查找文字或公式";replacement.placeholderString="替换为"
+        for f in [query,replacement]{f.widthAnchor.constraint(equalToConstant:165).isActive=true}
+        query.target=self;query.action=#selector(nextMatch)
+        let bar=stack([query,replacement,Button("上一处"){[weak self] in self?.find(-1)},Button("下一处"){[weak self] in self?.find(1)},Button("替换"){[weak self] in self?.replace(false)},Button("全部替换"){[weak self] in self?.replace(true)},Button("完成"){[weak self] in self?.toggleFind(false)}])
+        bar.isHidden=true;findRow=bar;return bar
+    }
+    func toggleFind(_ show:Bool=true){
+        window.makeFirstResponder(grid);commit();findRow?.isHidden = !show
+        if show{query.selectText(nil)}
+    }
+    @objc func nextMatch(){find(1)}
+    func find(_ d:Int){
+        let matches=sheet.matches(query.stringValue)
+        guard !matches.isEmpty else{status.stringValue="当前工作表中无匹配内容";return}
+        let n=matches.count
+        let i=matches.firstIndex(of:grid.key).map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
+        if let (a,b)=pos(matches[i]){grid.select(a,b);status.stringValue="第 \(i+1) 处，共 \(n) 处 · \(grid.key)"}
+    }
+    func replace(_ all:Bool){
+        let q=query.stringValue,to=replacement.stringValue
+        let keys=sheet.matches(q)
+        guard !keys.isEmpty else{find(1);return}
+        if !all && !keys.contains(grid.key){find(1);return}
+        if all && alert("替换当前表中 \(keys.count) 个单元格？","将修改原始文字，包括匹配的公式。",["取消","替换"]) != 1{return}
+        modify{s in
+            for k in all ? keys:[grid.key]{
+                if var v=s.cells[k]{v.raw=v.raw.replacingOccurrences(of:q,with:to,options:.caseInsensitive);s.set(k,v)}
+            }
+        }
+        if !all{find(1)}else{status.stringValue="已处理 \(keys.count) 个单元格"}
+    }
+}
