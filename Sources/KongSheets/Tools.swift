@@ -41,12 +41,14 @@ extension Editor {
         let fillMenu=menu("底色",["无","青玉","浅蓝","杏黄","浅红","淡紫","松绿"]){e,i in
             e.style{v in v.style &= 3;v.fill=fill[i];if i==1{v.style |= 4;v.fill=nil}}
         }
-        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式"]){e,i in
+        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关"]){e,i in
             e.style{v in
                 switch i{
                 case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i]
                 case 4:v.border=true
                 case 5:v.border=nil
+                case 7...9:v.alignment=["left","center","right"][i-7]
+                case 10:v.wrap=v.wrap==true ? nil:true
                 default:v=Cell(v.raw)
                 }
             }

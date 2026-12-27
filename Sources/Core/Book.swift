@@ -2,6 +2,7 @@ import Foundation
 public struct Cell: Codable, Equatable {
     public var raw:String
     public var style:Int
+    public var alignment:String?,wrap:Bool?
     public var face:String?, size:Int?, ink:String?, fill:String?, border:Bool?, kind:Int?
     public init(_ text:String = "", _ style:Int = 0){raw=text; self.style=style}
 }

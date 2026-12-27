@@ -17,7 +17,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             }
         }
         menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
-        menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("返回首页","back","w")])
+        menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("返回首页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){
@@ -105,6 +105,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     @objc func newBook(_ s:Any?){start(Book(),"未命名")}
     @objc func choose(_ s:Any?){openFile()}
     @objc func back(_ s:Any?){home()}
+    @objc func printBook(_ s:Any?){editor?.openPrint()}
     @objc func saveBook(_ s:Any?){_=editor?.save()}
     @objc func undoAction(_ s:Any?){editor?.commit();editor?.undo.undo()}
     @objc func redoAction(_ s:Any?){editor?.undo.redo()}

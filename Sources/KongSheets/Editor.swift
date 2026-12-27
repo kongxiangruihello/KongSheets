@@ -51,7 +51,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
         let brand=label("KongSheets",18);brand.textColor=green
         func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.window.makeFirstResponder(e.grid);e.commit();f(e)}}}
-        let top=stack([brand,dataMenu(),plotMenu(),btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){e in _=e.save()},btn("另存为"){e in _=e.save(true)},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("查找"){$0.toggleFind()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
+        let top=stack([brand,dataMenu(),plotMenu(),btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){e in _=e.save()},btn("另存为"){e in _=e.save(true)},btn("打印"){$0.openPrint()},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("查找"){$0.toggleFind()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
         let bar=tools()
         formula.delegate=self;formula.placeholderString="输入文字、数字或公式，例如 =SUM(B2:B10)"
         formula.font = .monospacedSystemFont(ofSize:14,weight:.regular)

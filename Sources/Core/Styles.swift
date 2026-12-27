@@ -2,12 +2,15 @@ import Foundation
 
 struct Format:Hashable {
     var bits:Int
+    var alignment:String?,wrap:Bool?
     var face:String?,size:Int?,ink:String?,fill:String?,border:Bool?,kind:Int?
     init(_ c:Cell=Cell()){
+        alignment=c.alignment;wrap=c.wrap
         bits=c.style & 3;face=c.face;size=c.size;ink=c.ink;fill=c.fill ?? (c.style&4==4 ? "D5F2E4":nil);border=c.border;kind=c.kind
     }
     func cell(_ text:String)->Cell{
         var c=Cell(text,bits+(fill=="D5F2E4" ? 4:0))
+        c.alignment=alignment;c.wrap=wrap
         c.face=face;c.size=size;c.ink=ink;c.fill=fill=="D5F2E4" ? nil:fill;c.border=border;c.kind=kind
         return c
     }
@@ -30,7 +33,9 @@ struct Styles {
             fonts+="<font>\(bold)\(italic)\(color)<sz val='\(f.size ?? 12)'/><name val=\"\(face)\"/></font>"
             var fill=0
             if let hex=f.fill{fill=count;count+=1;fills+="<fill><patternFill patternType='solid'><fgColor rgb='FF\(hex)'/></patternFill></fill>"}
-            xfs+="<xf numFmtId='\(f.kind ?? 0)' fontId='\(i)' fillId='\(fill)' borderId='\(f.border==true ? 1:0)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1'/>"
+            let alignment=f.alignment ?? "general"
+            let wrapped=f.wrap==true ? 1:0
+            xfs+="<xf numFmtId='\(f.kind ?? 0)' fontId='\(i)' fillId='\(fill)' borderId='\(f.border==true ? 1:0)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'/></xf>"
         }
         let edge=["left","right","top","bottom"].map{"<\($0) style='thin'><color rgb='FF54756B'/></\($0)>"}.joined()
         return """
@@ -56,6 +61,10 @@ func readStyles(_ root:XMLNode)->[Format]{
             let i=Int(attribute(xf,k)) ?? 0;return a.indices.contains(i) ? a[i]:nil
         }
         var f=Format()
+        let align=children(xf,"alignment").first
+        let direction=attribute(align,"horizontal")
+        if ["left","right","center"].contains(direction){f.alignment=direction}
+        if ["1","true"].contains(attribute(align,"wrapText")){f.wrap=true}
         let font=node(fonts,"fontId")
         func enabled(_ k:String)->Bool{guard let flag=children(font,k).first else{return false};return !["0","false"].contains(attribute(flag,"val"))}
         f.bits=(enabled("b") ? 1:0)+(enabled("i") ? 2:0)

@@ -106,15 +106,15 @@ final class Grid:NSView {
             (cell.border==true ? green:NSColor.gridColor).setStroke()
             let frame=NSBezierPath(rect:b);frame.lineWidth=cell.border==true ? 1.5:0.6;frame.stroke()
             if value.isEmpty{return}
-            let p=NSMutableParagraphStyle();p.lineBreakMode = .byTruncatingTail
-            p.alignment=header ? .center:Double(value) != nil ? .right:.left
+            let p=NSMutableParagraphStyle();p.lineBreakMode = cell.wrap==true ? .byCharWrapping:.byTruncatingTail
+            p.alignment=header || cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(value) != nil) ? .right:.left
             let size=header ? CGFloat(11):CGFloat(cell.size ?? 12)
             var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
             if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}
             if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
             let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil ? .labelColor:.black))
             let text=cell.formatted(value)
-            (text as NSString).draw(in:b.insetBy(dx:5,dy:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
+            (text as NSString).draw(in:b.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
         }
         var drawn=Set<String>()
         for row in rr{for column in cc{
