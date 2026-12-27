@@ -107,7 +107,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func controlTextDidEndEditing(_ obj:Notification){
         if (obj.object as? NSTextField) === grid.inline{
-            formula.stringValue=grid.inline.stringValue;grid.inline.removeFromSuperview()
+            let value=grid.inline.stringValue;grid.inline.delegate=nil;grid.inline.removeFromSuperview();formula.stringValue=value
         }
         commit()
         let move=obj.userInfo?["NSTextMovement"] as? Int

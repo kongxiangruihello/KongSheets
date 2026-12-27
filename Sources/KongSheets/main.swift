@@ -21,31 +21,44 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){
+            func trace(_ msg:String){FileHandle.standardError.write(Data((msg+"\n").utf8))}
+            func check(_ ok:Bool,_ label:String){
+                if !ok{trace("FAILED: "+label);exit(1)}
+                trace("OK: "+label)
+            }
+            trace("Opening home")
             home()
+            trace("Building editor")
             var sample=Book()
             sample.sheets[0].set("A1",Cell("75"))
             sample.sheets[0].set("B1",Cell("=A1+10"))
             let e=Editor(w,sample,"Smoke")
+            editor=e
+            w.makeKeyAndOrderFront(nil)
             w.contentView?.layoutSubtreeIfNeeded()
-            precondition(e.calc.display("B1")=="85")
+            trace("Editor ready")
+            check(e.calc.display("B1")=="85",#"e.calc.display("B1")=="85""#)
             e.grid.select(0,1)
-            precondition(e.formula.stringValue=="=A1+10")
+            check(e.formula.stringValue=="=A1+10",#"e.formula.stringValue=="=A1+10""#)
             e.formula.stringValue="=A1+20";e.commit()
-            precondition(e.calc.display("B1")=="95")
+            check(e.calc.display("B1")=="95",#"e.calc.display("B1")=="95""#)
             e.undo.undo()
-            precondition(e.calc.display("B1")=="85")
+            check(e.calc.display("B1")=="85",#"e.calc.display("B1")=="85""#)
             e.grid.select(0,0)
             e.edit(nil)
-            precondition(e.grid.inline.superview === e.grid)
-            e.grid.inline.stringValue="80"
-            e.controlTextDidEndEditing(Notification(name:NSControl.textDidEndEditingNotification,object:e.grid.inline))
-            precondition(e.calc.display("B1")=="90")
+            check(e.grid.inline.superview === e.grid,#"e.grid.inline.superview === e.grid"#)
+            guard let field=e.grid.inline.currentEditor() as? NSTextView else{trace("No field editor");exit(1)}
+            field.selectAll(nil)
+            field.insertText("80",replacementRange:field.selectedRange())
+            w.makeFirstResponder(e.grid)
+            trace("After inline commit: A1="+e.calc.display("A1")+" B1="+e.calc.display("B1"))
+            check(e.calc.display("B1")=="90",#"e.calc.display("B1")=="90""#)
             e.query.stringValue="80";e.replacement.stringValue="76";e.replace(false)
-            precondition(e.calc.display("B1")=="86")
+            check(e.calc.display("B1")=="86",#"e.calc.display("B1")=="86""#)
             e.grid.select(0,0);e.style{$0.kind=10}
-            precondition(e.sheet.cells["A1"]?.kind==10)
+            check(e.sheet.cells["A1"]?.kind==10,#"e.sheet.cells["A1"]?.kind==10"#)
             e.modify{$0.geometry.freezeRow=true}
-            precondition(e.sheet.geometry.freezeRow)
+            check(e.sheet.geometry.freezeRow,#"e.sheet.geometry.freezeRow"#)
             print("Inline editing, replacement, formatting and freezing passed")
             print("KongSheets smoke passed")
             exit(0)

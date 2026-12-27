@@ -11,6 +11,8 @@ jobs:
           fetch-depth: 0
       - run: bash scripts/legacy.sh
       - run: swift test
+      - run: .build/debug/KongSheets --smoke-test
+        timeout-minutes: 2
       - run: bash scripts/package.sh
         if: contains(github.event.head_commit.message, '[release 0.2.0]')
         timeout-minutes: 12
