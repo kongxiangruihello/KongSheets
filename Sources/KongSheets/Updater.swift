@@ -63,12 +63,12 @@ enum Updater {
         guard !panel.bar.isIndeterminate,panel.bar.doubleValue==25,panel.detail.stringValue.contains("25%") else{throw Issue.invalid}
         panel.stage("正在校验安装包","SHA-256")
         guard panel.bar.isIndeterminate else{throw Issue.invalid}
-        let name="KongSheets-0.4.0.pkg"
-        let url=URL(string:"https://github.com/kongxiangruihello/KongSheets/releases/download/v0.4.0/"+name)!
+        let name="KongSheets-0.5.0.pkg"
+        let url=URL(string:"https://github.com/kongxiangruihello/KongSheets/releases/download/v0.5.0/"+name)!
         let pkg=Release.Asset(name:name,digest:"sha256:test",browser_download_url:url,size:1024)
-        let release=Release(tag_name:"v0.4.0",assets:[pkg])
-        _=try release.installer("0.4.0")
-        guard (try? release.installer("0.5.0"))==nil else{throw Issue.invalid}
+        let release=Release(tag_name:"v0.5.0",assets:[pkg])
+        _=try release.installer("0.5.0")
+        guard (try? release.installer("0.6.0"))==nil else{throw Issue.invalid}
     }
     private static var currentWindow:ProgressWindow?
     private static var job:Task<Void,Never>?
@@ -87,7 +87,7 @@ enum Updater {
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode==200 else{throw Issue.invalid}
                 let release=try JSONDecoder().decode(Release.self,from:data)
-                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.0"
+                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0"
                 let v=String(release.tag_name.dropFirst())
                 let visible=panel.window.isVisible
                 panel.window.orderOut(nil)

@@ -83,6 +83,17 @@ extension Book {
             formats=readStyles(styles.rootElement()!)
             colors=DataRule.colors(styles.rootElement()!)
         }
+        var charts=[String:[Plot]]()
+        if zip["xl/kongsheets.xml"] != nil{
+            let metadata=try doc("xl/kongsheets.xml")
+            for item in kids(metadata.rootElement()!,"plots"){
+                guard let data=Data(base64Encoded:item.stringValue ?? "") else{throw Failure("图表信息损坏")}
+                let list=try JSONDecoder().decode([Plot].self,from:data)
+                guard list.count<=100,Set(list.map{$0.id}).count==list.count else{throw Failure("图表数量或标识异常")}
+                for p in list{try p.validate()}
+                charts[attr(item,"sheet")]=list
+            }
+        }
         b.sheets=[]
         for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
@@ -90,6 +101,7 @@ extension Book {
             let target=attr(link,"Target")
             let root=try doc(target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target)
             var s=Sheet(attr(node,"name"))
+            s.charts=charts[s.name]
             s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
@@ -114,7 +126,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -133,7 +145,7 @@ extension Book {
         var types="<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'><Default Extension='rels' ContentType='application/vnd.openxmlformats-package.relationships+xml'/><Default Extension='xml' ContentType='application/xml'/><Override PartName='/xl/workbook.xml' ContentType='\(mime).sheet.main+xml'/><Override PartName='/xl/styles.xml' ContentType='\(mime).styles+xml'/>"
         var wb="<workbook xmlns='\(ns)' xmlns:r='\(rel)'><sheets>"
         var links="<Relationships xmlns='\(pkg)'><Relationship Id='style' Type='\(rel)/styles' Target='styles.xml'/>"
-        var table=Styles()
+        var table=Styles(),metadata="<KongSheets>"
         for (i,s) in sheets.enumerated(){
             let path="worksheets/sheet\(i+1).xml"
             types+="<Override PartName='/xl/\(path)' ContentType='\(mime).worksheet+xml'/>"
@@ -153,9 +165,14 @@ extension Book {
                 }
                 body+="</row>"
             }
-            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))</worksheet>")
+            if let plots=s.charts{
+                let data=try JSONEncoder().encode(plots).base64EncodedString()
+                metadata+="<plots sheet=\"\(xml(s.name))\">\(data)</plots>"
+            }
+            let drawing=try saveDrawings(i,&types,add)
+            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(drawing)</worksheet>")
         }
-        try add("xl/kongsheets.xml","<KongSheets/>")
+        try add("xl/kongsheets.xml",metadata+"</KongSheets>")
         try add("[Content_Types].xml",types+"</Types>")
         try add("xl/workbook.xml",wb+"</sheets><calcPr fullCalcOnLoad='1'/></workbook>")
         try add("xl/_rels/workbook.xml.rels",links+"</Relationships>")
