@@ -121,7 +121,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         editor=nil;source=nil;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开表格…"){self.openFile()},Button("成绩登记 · 40/60"){self.template(true)},Button("文献目录"){self.template(false)},Button("检查更新"){Updater.check(true)}])
+        let actions=stack([new,Button("打开表格…"){self.openFile()},Button("成绩登记 · 40/60"){self.template(true)},Button("文献目录"){self.template(false)},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
         let body=stack([Welcome(),actions],true);body.spacing=16
         if FileManager.default.fileExists(atPath:Editor.recovery.path){
             body.addArrangedSubview(Button("恢复上次未保存的工作簿"){
@@ -159,7 +159,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
     func open(_ u:URL){
         do{let b=try Book.read(u)
-            if alert("以副本编辑", "原件将保留。可导入基础格式、合并区域和行列尺寸。复杂样式、图表、隐藏状态及高级公式可能无法保留。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
+            if alert("以副本编辑", "原件将保留。可导入基础格式、合并区域和行列尺寸。本应用生成的图表可继续编辑。其他软件创建的图表、复杂样式及隐藏状态可能无法保留。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
         }catch{_=alert("无法打开",error.localizedDescription)}
     }
     func application(_ sender:NSApplication,open urls:[URL]){if let u=urls.first{open(u)}}
