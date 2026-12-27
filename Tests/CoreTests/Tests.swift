@@ -18,6 +18,7 @@ final class Tests:XCTestCase {
         let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".xlsx")
         defer{try? FileManager.default.removeItem(at:url)}
         try b.write(url)
+        try b.write(url)
         XCTAssertEqual(try Book.read(url).sheets.count,2)
         XCTAssertEqual(Book.table("a,\"b,c\"\r\n\"d\"\"e\",f"),[["a","b,c"],["d\"e","f"]])
     }

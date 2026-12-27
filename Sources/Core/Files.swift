@@ -11,8 +11,9 @@ private let mime="application/vnd.openxmlformats-officedocument.spreadsheetml"
 extension Book {
     public func csv(_ i:Int)->String {
         let s=sheets[i],keys=s.cells.keys.compactMap(pos),calc=Calculator(s)
+        let last=keys.map{$0.1}.max() ?? 0
         return "\u{feff}"+(0...(keys.map{$0.0}.max() ?? 0)).map{r in
-            (0...(keys.map{$0.1}.max() ?? 0)).map{c in
+            (0...last).map{c in
                 "\""+calc.display(address(r,c)).replacingOccurrences(of:"\"",with:"\"\"")+"\""
             }.joined(separator:",")
         }.joined(separator:"\r\n")
@@ -44,7 +45,11 @@ extension Book {
             }
             return b
         }
-        let zip=try Archive(url:url,accessMode:.read)
+        return try decode(Archive(url:url,accessMode:.read))
+    }
+    private static func decode(_ zip:Archive)throws->Book {
+        var b=Book()
+        let limit=Failure("文件超出编辑限制")
         var budget=64*1024*1024
         func doc(_ path:String)throws->XMLElement {
             guard let e=zip[path],e.uncompressedSize<=UInt64(budget) else{throw Failure("工作簿部件缺失或过大 \(path)")}
@@ -87,15 +92,13 @@ extension Book {
         return b
     }
     public func write(_ url:URL)throws {
-        let temp=url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString+".xlsx")
-        defer{try? FileManager.default.removeItem(at:temp)}
-        try pack(temp)
-        let check=try Book.read(temp)
+        let data=try pack()
+        let check=try Book.decode(Archive(data:data,accessMode:.read))
         guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells}) else{throw Failure("回读校验失败，未覆盖文件。")}
-        try Data(contentsOf:temp).write(to:url,options:.atomic)
+        try data.write(to:url,options:.atomic)
     }
-    private func pack(_ url:URL)throws {
-        let z=try Archive(url:url,accessMode:.create)
+    private func pack()throws->Data {
+        let z=try Archive(accessMode:.create)
         func add(_ path:String,_ body:String)throws {
             let d=Data(body.utf8)
             try z.addEntry(with:path,type:.file,uncompressedSize:Int64(d.count),compressionMethod:.deflate){p,n in d.subdata(in:Int(p)..<min(d.count,Int(p)+n))}
@@ -133,5 +136,6 @@ extension Book {
         styles+="<"+"/fonts><fills count='3'><fill><patternFill patternType='none'/></fill><fill><patternFill patternType='gray125'/></fill><fill><patternFill patternType='solid'><fgColor rgb='FFD5F2E4'/></patternFill></fill></fills><borders count='1'><border/></borders><cellStyleXfs count='1'><xf numFmtId='0' fontId='0' fillId='0' borderId='0'/></cellStyleXfs><cellXfs count='8'>"
         for i in 0..<8 {styles+="<xf numFmtId='0' fontId='\(i%4)' fillId='\(i>=4 ? 2:0)' borderId='0' xfId='0' applyFont='1' applyFill='1'/>"}
         try add("xl/styles.xml",styles+"</cellXfs><cellStyles count='1'><cellStyle name='Normal' xfId='0' builtinId='0'/></cellStyles></styleSheet>")
+        guard let data=z.data else{throw Failure("工作簿打包失败")};return data
     }
 }
