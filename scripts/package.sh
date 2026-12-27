@@ -41,6 +41,7 @@ plutil -lint "$app/Contents/Info.plist"
 find .build/checkouts/ZIPFoundation -maxdepth 1 -iname 'license*' -exec cp {} "$app/Contents/Resources/ZIPFoundation-LICENSE" \;
 codesign --force -s - "$app"
 codesign --verify --strict --verbose "$app"
+echo "Running packaged application smoke on $(uname -m)"
 "$bin" --smoke-test
 ln -s /Applications stage/Applications
 dmg="KongSheets-$version.dmg"
