@@ -11,4 +11,14 @@ final class Tests:XCTestCase {
         try s.shift(rows:true,at:0,delta:1)
         XCTAssertEqual(Calculator(s).display("B2"),"17")
     }
+    func testFiles() throws {
+        var b=Book()
+        b.sheets[0].cells=["A1":Cell("00123",7),"Z5":Cell(" 孔 & <文> "),"AB2":Cell("=SUM(A1:A5)")]
+        b.sheets.append(Sheet("考勤"))
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".xlsx")
+        defer{try? FileManager.default.removeItem(at:url)}
+        try b.write(url)
+        XCTAssertEqual(try Book.read(url).sheets.count,2)
+        XCTAssertEqual(Book.table("a,\"b,c\"\r\n\"d\"\"e\",f"),[["a","b,c"],["d\"e","f"]])
+    }
 }
