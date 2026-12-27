@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import ZIPFoundation
 
 private func xml(_ s:String)->String {
@@ -95,7 +96,13 @@ extension Book {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
         guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells}) else{throw Failure("回读校验失败，未覆盖文件。")}
-        try data.write(to:url,options:.atomic)
+        let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
+        try data.write(to:staging,options:.withoutOverwriting)
+        guard rename(staging.path,url.path)==0 else{
+            let code=errno
+            unlink(staging.path)
+            throw NSError(domain:NSPOSIXErrorDomain,code:Int(code))
+        }
     }
     private func pack()throws->Data {
         let z=try Archive(accessMode:.create)

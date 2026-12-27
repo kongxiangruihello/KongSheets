@@ -15,10 +15,15 @@ final class Tests:XCTestCase {
         var b=Book()
         b.sheets[0].cells=["A1":Cell("00123",7),"Z5":Cell(" 孔 & <文> "),"AB2":Cell("=SUM(A1:A5)")]
         b.sheets.append(Sheet("考勤"))
-        let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".xlsx")
-        defer{try? FileManager.default.removeItem(at:url)}
-        try b.write(url)
-        try b.write(url)
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent("KongSheetsTests-"+UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let url=folder.appendingPathComponent("roundtrip.xlsx")
+        defer{try? FileManager.default.removeItem(at:folder)}
+        XCTAssertNoThrow(try b.write(url),"initial save")
+        XCTAssertEqual(try Book.read(url).sheets[0].cells,b.sheets[0].cells)
+        b.sheets[1].set("C3",Cell("第二次写入"))
+        XCTAssertNoThrow(try b.write(url),"replace existing workbook")
+        XCTAssertEqual(try Book.read(url).sheets[1].cells,b.sheets[1].cells)
         XCTAssertEqual(try Book.read(url).sheets.count,2)
         XCTAssertEqual(Book.table("a,\"b,c\"\r\n\"d\"\"e\",f"),[["a","b,c"],["d\"e","f"]])
     }

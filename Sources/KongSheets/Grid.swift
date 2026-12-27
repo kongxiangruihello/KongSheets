@@ -70,7 +70,7 @@ final class Grid:NSView {
         case 36,76:owner.edit(nil)
         case 51,117:owner.clear()
         default:
-            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");window?.firstResponder?.keyDown(with:e)}
+            if !e.modifierFlags.contains(.command),let s=e.characters,!s.isEmpty,s.first?.isNewline==false{owner.edit("");if let field=owner.formula.currentEditor(){field.keyDown(with:e)}}
             else{super.keyDown(with:e)}
         }
     }
