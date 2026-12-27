@@ -3,7 +3,8 @@ import Darwin
 import ZIPFoundation
 
 func xml(_ s:String)->String {
-    s.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"<",with:"&lt;").replacingOccurrences(of:">",with:"&gt;").replacingOccurrences(of:"\"",with:"&quot;").replacingOccurrences(of:"\r",with:"&#13;")
+    if !s.utf8.contains(where:{$0==38 || $0==60 || $0==62 || $0==34 || $0==13}){return s}
+    return s.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"<",with:"&lt;").replacingOccurrences(of:">",with:"&gt;").replacingOccurrences(of:"\"",with:"&quot;").replacingOccurrences(of:"\r",with:"&#13;")
 }
 private let ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 private let rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"

@@ -31,3 +31,35 @@ assert pres.slides[0].shapes[0].image.blob == image
 with ZipFile(base / 'plot.docx') as z:
     assert z.read('word/media/chart.png') == image
 print('DOCX and PPTX snapshots readable; image bytes verified')
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment
+from openpyxl.chart import BarChart, Reference
+from pypdf import PdfReader
+pdf=PdfReader(base / "print.pdf")
+assert len(pdf.pages)>=5
+for page in pdf.pages[:-2]:
+    assert 'Student' in page.extract_text(), page.extract_text()[:150]
+assert 'ID015' in pdf.pages[1].extract_text()
+assert 'ID070' in pdf.pages[-3].extract_text()
+assert abs(float(pdf.pages[-1].mediabox.width)-1190.55)<1
+sheet=load_workbook(base / 'print.xlsx').active
+assert sheet.row_breaks.brk[0].id==15
+assert sheet.print_title_rows.replace('$','')=='1:1'
+assert '$A$1:$B$71' in sheet.print_area
+assert sheet['A1'].alignment.wrap_text and sheet['A1'].alignment.horizontal=='center'
+print("PDF text, repeated header, manual page break and Excel print settings verified")
+wb=Workbook()
+s=wb.active
+for row in [['Name','Count'],['A',12],['B',21],['C',17]]:
+    s.append(row)
+s['A1'].alignment=Alignment(horizontal='center',wrap_text=True)
+s.print_area='A1:B4'
+s.page_setup.orientation='landscape'
+s.page_setup.paperSize=s.PAPERSIZE_A3
+chart=BarChart()
+chart.type='col'
+chart.add_data(Reference(s,min_col=2,min_row=1,max_row=4),titles_from_data=True)
+chart.set_categories(Reference(s,min_col=1,min_row=2,max_row=4))
+s.add_chart(chart,'D2')
+wb.save(base / 'external.xlsx')

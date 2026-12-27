@@ -87,6 +87,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 check(e.calc.display("B3")=="出勤","validation dropdown")
                 try Updater.testProgress()
                 try e.testCharts()
+                try e.testPrinting()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
