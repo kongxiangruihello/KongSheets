@@ -94,18 +94,21 @@ extension Book {
                 charts[attr(item,"sheet")]=list
             }
         }
+        let printNames=kids(wb.rootElement()!,"definedNames").flatMap{kids($0,"definedName")}
         b.sheets=[]
         for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
             guard !id.isEmpty,let link=links.first(where:{attr($0,"Id")==id}) else{throw Failure("工作表引用缺失")}
             let target=attr(link,"Target")
-            let root=try doc(target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target)
+            let path=target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target
+            let root=try doc(path)
             var s=Sheet(attr(node,"name"))
+            s.printing=PrintLayout.load(root.rootElement()!,printNames,b.sheets.count)
             s.charts=charts[s.name]
             s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
-            for n in rows.flatMap({kids($0,"c")}){
+            for row in rows{for n in kids(row,"c"){
                 let k=attr(n,"r")
                 guard let (y,x)=pos(k),y<100000,x<256 else{throw limit}
                 var v=kids(n,"v").first?.stringValue ?? ""
@@ -117,7 +120,8 @@ extension Book {
                 }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined()}
                 let style=Int(attr(n,"s")) ?? 0
                 s.set(k,formats.indices.contains(style) ? formats[style].cell(v):Cell(v))
-            }
+            }}
+            if s.charts==nil{s.charts=ExcelCharts(doc:doc).load(path,root.rootElement()!,s)}
             b.sheets.append(s)
         }
         guard !b.sheets.isEmpty else{throw Failure("未找到工作表")}
@@ -126,7 +130,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -146,21 +150,28 @@ extension Book {
         var wb="<workbook xmlns='\(ns)' xmlns:r='\(rel)'><sheets>"
         var links="<Relationships xmlns='\(pkg)'><Relationship Id='style' Type='\(rel)/styles' Target='styles.xml'/>"
         var table=Styles(),metadata="<KongSheets>"
+        var names=""
+        let numeric=try NSRegularExpression(pattern:"^-?(0|[1-9][0-9]*)([.][0-9]+)?$")
         for (i,s) in sheets.enumerated(){
+            if let p=s.printing{try p.validate();names+=p.names(s.name,i)}
             let path="worksheets/sheet\(i+1).xml"
             types+="<Override PartName='/xl/\(path)' ContentType='\(mime).worksheet+xml'/>"
             wb+="<sheet name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
             links+="<Relationship Id='rId\(i+1)' Type='\(rel)/worksheet' Target='\(path)'/>"
-            var body="<worksheet xmlns='\(ns)'>\(s.geometry.headings)<sheetData>"
-            let groups=Dictionary(grouping:s.cells.keys){pos($0)!.0}
+            var body="<worksheet xmlns='\(ns)'>\(s.printing?.property ?? "")\(s.geometry.headings)<sheetData>"
+            var groups=[Int:[(Int,String)]]()
+            for k in s.cells.keys{
+                guard let (r,c)=pos(k) else{throw Failure("无效的单元格地址")}
+                groups[r,default:[]].append((c,k))
+            }
             for r in Set(groups.keys).union(s.geometry.heights.keys).sorted(){
                 let h=s.geometry.heights[r].map{" ht='\(Double($0)*0.75)' customHeight='1'"} ?? ""
                 body+="<row\(h) r='\(r+1)'>"
-                for k in (groups[r] ?? []).sorted(by:{pos($0)!.1<pos($1)!.1}){
+                for (_,k) in (groups[r] ?? []).sorted(by:{$0.0<$1.0}){
                     let cell=s.cells[k]!,v=cell.raw
                     body+="<c r='\(k)' s='\(table.index(cell))'"
                     if v.first=="="{body+="><f>\(xml(String(v.dropFirst())))</f></c>"}
-                    else if Double(v)?.isFinite==true,v.count<=15,v.range(of:"^-?(0|[1-9][0-9]*)([.][0-9]+)?$",options:.regularExpression) != nil{body+="><v>\(v)</v></c>"}
+                    else if Double(v)?.isFinite==true,v.count<=15,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
                 body+="</row>"
@@ -170,11 +181,12 @@ extension Book {
                 metadata+="<plots sheet=\"\(xml(s.name))\">\(data)</plots>"
             }
             let drawing=try saveDrawings(i,&types,add)
-            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(drawing)</worksheet>")
+            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.printing?.pageXML ?? "")\(drawing)</worksheet>")
         }
         try add("xl/kongsheets.xml",metadata+"</KongSheets>")
         try add("[Content_Types].xml",types+"</Types>")
-        try add("xl/workbook.xml",wb+"</sheets><calcPr fullCalcOnLoad='1'/></workbook>")
+        let defined=names.isEmpty ? "":"<definedNames>"+names+"</definedNames>"
+        try add("xl/workbook.xml",wb+"</sheets>"+defined+"<calcPr fullCalcOnLoad='1'/></workbook>")
         try add("xl/_rels/workbook.xml.rels",links+"</Relationships>")
         try add("xl/styles.xml",table.xmlText())
         guard let data=z.data else{throw Failure("工作簿打包失败")};return data

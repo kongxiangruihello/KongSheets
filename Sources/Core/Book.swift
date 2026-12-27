@@ -20,6 +20,7 @@ public struct Sheet:Codable {
     public var layout:Layout?
     public var rules:[DataRule]?
     public var charts:[Plot]?
+    public var printing:PrintLayout?
     public var cells=[String:Cell]()
     public init(_ name:String){self.name=name}
     public mutating func set(_ k:String,_ value:Cell){cells[k]=value == Cell() ? nil:value}
@@ -52,6 +53,7 @@ public struct Sheet:Codable {
         }
         if var l=layout {try l.shift(rows,i,d);layout=l}
         if var plots=charts{for j in plots.indices{try plots[j].shift(rows,i,d)};charts=plots}
+        if var settings=printing{try settings.shift(rows,i,d);printing=settings}
         cells=out
     }
 }

@@ -19,10 +19,10 @@ jobs:
           "$RUNNER_TEMP/check-office/bin/pip" install --quiet openpyxl==3.1.5 python-docx==1.2.0 python-pptx==1.0.2
           "$RUNNER_TEMP/check-office/bin/python" scripts/check-exports.py
       - run: bash scripts/package.sh
-        if: contains(github.event.head_commit.message, '[release 0.5.0]')
+        if: contains(github.event.head_commit.message, '[release 0.6.0]')
         timeout-minutes: 12
       - name: Publish and validate GitHub release
-        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.5.0]')
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.6.0]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release.sh
