@@ -2,6 +2,7 @@ import Foundation
 public struct Cell: Codable, Equatable {
     public var raw:String
     public var style:Int
+    public var face:String?, size:Int?, ink:String?, fill:String?, border:Bool?, kind:Int?
     public init(_ text:String = "", _ style:Int = 0){raw=text; self.style=style}
 }
 public func col(_ n:Int)->String {
@@ -16,6 +17,7 @@ public func pos(_ s:String)->(Int,Int)? {
 }
 public struct Sheet:Codable {
     public var name:String
+    public var layout:Layout?
     public var cells=[String:Cell]()
     public init(_ name:String){self.name=name}
     public mutating func set(_ k:String,_ value:Cell){cells[k]=value == Cell() ? nil:value}
@@ -43,6 +45,7 @@ public struct Sheet:Codable {
             }
             out[key]=v
         }
+        if var l=layout {try l.shift(rows,i,d);layout=l}
         cells=out
     }
 }
@@ -70,7 +73,7 @@ public final class Calculator {
         defer{active.remove(key)}
         do {
             guard raw.count<4096 else{throw Failure("#VALUE!")}
-            var p=Parser(chars:Array(raw.dropFirst().uppercased()),calc:self)
+            var p=Parser(chars:Array(raw.dropFirst().uppercased().replacingOccurrences(of:"$",with:"")),calc:self)
             let x=try p.expr()
             guard p.peek==nil else{throw Failure("#VALUE!")}
             let v=number(x);cache[key]=v;return v

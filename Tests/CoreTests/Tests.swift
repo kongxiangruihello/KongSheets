@@ -27,4 +27,23 @@ final class Tests:XCTestCase {
         XCTAssertEqual(try Book.read(url).sheets.count,2)
         XCTAssertEqual(Book.table("a,\"b,c\"\r\n\"d\"\"e\",f"),[["a","b,c"],["d\"e","f"]])
     }
+    func testEditing()throws{
+        var s=Sheet("教学")
+        s.set("A1",Cell("2"));s.set("A2",Cell("4"));s.set("B1",Cell("=A1+$A$1"))
+        try s.fill(Span(0,0,2,0),across:false,series:true)
+        try s.fill(Span(0,1,2,1),across:false,series:false)
+        XCTAssertEqual(s.cells["B3"]?.raw,"=A3+$A$1")
+        XCTAssertEqual(Calculator(s).display("B3"),"8")
+        XCTAssertThrowsError(try s.merge(Span(0,0,1,1)))
+        try s.merge(Span(4,0,4,2))
+        s.geometry.widths[0]=154;s.geometry.heights[4]=42;s.geometry.freezeRow=true;s.geometry.freezeCol=true
+        var v=Cell("0.875",3);v.face="Songti SC";v.ink="336699";v.size=18;v.kind=10;v.border=true;v.fill="FFEEEE"
+        XCTAssertEqual(v.formatted(v.raw),"87.50%")
+        s.set("C6",v);v.kind=14;XCTAssertEqual(v.formatted("25569"),"1970-01-01")
+        var b=Book();b.sheets=[s]
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("styles-roundtrip.xlsx")
+        try b.write(url)
+        let a=try Book.read(url).sheets[0]
+        XCTAssertEqual(a.geometry,s.geometry);XCTAssertEqual(a.cells,s.cells)
+    }
 }
