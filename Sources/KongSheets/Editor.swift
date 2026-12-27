@@ -46,7 +46,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
         let brand=label("KongSheets",18);brand.textColor=green
         func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.commit();f(e)}}}
-        let top=stack([brand,btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){_ in _=$0.save()},btn("另存为"){_ in _=$0.save(true)},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
+        let top=stack([brand,btn("首页"){_ in app.home()},btn("打开"){_ in app.openFile()},btn("保存"){e in _=e.save()},btn("另存为"){e in _=e.save(true)},btn("导出 CSV"){$0.export()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},btn("收藏"){e in if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}])
         let bar=stack([btn("粗体"){$0.format(1)},btn("斜体"){$0.format(2)},btn("底色"){$0.format(4)},btn("插入行"){$0.shift(true,1)},btn("删除行"){$0.shift(true,-1)},btn("插入列"){$0.shift(false,1)},btn("删除列"){$0.shift(false,-1)},btn("列宽 −"){$0.width(-20)},btn("列宽 +"){$0.width(20)}])
         formula.delegate=self;formula.placeholderString="输入文字、数字或公式，例如 =SUM(B2:B10)"
         formula.font = .monospacedSystemFont(ofSize:14,weight:.regular)

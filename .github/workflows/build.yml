@@ -1,5 +1,7 @@
 name: macOS
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -8,3 +10,8 @@ jobs:
       - run: swift test
       - run: bash scripts/package.sh
         timeout-minutes: 12
+      - name: Publish and validate GitHub release
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.1.0]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release.sh
