@@ -118,6 +118,7 @@ extension Editor {
         showHelp(view)
     }
     func autoSum(){
+        if !state.hidden.isEmpty{_=alert("筛选时请查看可见行统计，或清除筛选后再使用 SUM。");return}
         window.makeFirstResponder(grid);commit()
         let area=grid.area
         var targetRow=area.top,targetCol=area.left,range=area

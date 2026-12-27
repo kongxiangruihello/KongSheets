@@ -25,7 +25,9 @@ extension Editor {
         func menu(_ name:String,_ items:[String],_ f:@escaping(Editor,Int)->Void)->Choices{
             Choices(name,items){[weak self] i in
                 guard let e=self else{return}
-                e.window.makeFirstResponder(e.grid);e.commit();f(e,i)
+                e.window.makeFirstResponder(e.grid);e.commit()
+                if !e.state.hidden.isEmpty && ["合并","填充","行列"].contains(name){_=alert("请先清除筛选再调整选区。");return}
+                f(e,i)
             }
         }
         let fonts=["系统默认","苹方","宋体","黑体","楷体","Helvetica","Times New Roman","Menlo"]
@@ -80,7 +82,7 @@ extension Editor {
     }
     @objc func nextMatch(){find(1)}
     func find(_ d:Int){
-        let matches=sheet.matches(query.stringValue)
+        let matches=sheet.matches(query.stringValue).filter{!state.hidden.contains(pos($0)!.0)}
         guard !matches.isEmpty else{status.stringValue="当前工作表中无匹配内容";return}
         let n=matches.count
         let i=matches.firstIndex(of:grid.key).map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
@@ -88,7 +90,7 @@ extension Editor {
     }
     func replace(_ all:Bool){
         let q=query.stringValue,to=replacement.stringValue
-        let keys=sheet.matches(q)
+        let keys=sheet.matches(q).filter{!state.hidden.contains(pos($0)!.0)}
         guard !keys.isEmpty else{find(1);return}
         if !all && !keys.contains(grid.key){find(1);return}
         if all && alert("替换当前表中 \(keys.count) 个单元格？","将修改原始文字，包括匹配的公式。",["取消","替换"]) != 1{return}

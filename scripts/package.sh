@@ -43,8 +43,21 @@ codesign --force -s - "$app"
 codesign --verify --strict --verbose "$app"
 echo "Running packaged application smoke on $(uname -m)"
 "$bin" --smoke-test
+pkg="KongSheets-$version.pkg"
+mkdir payload
+ditto "$app" payload/KongSheets.app
+pkgbuild --analyze --root payload components.plist
+/usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' components.plist
+pkgbuild --root payload --component-plist components.plist --identifier com.kongoffice.KongSheets.pkg --version "$version" --install-location /Applications "$pkg"
+pkgutil --expand-full "$pkg" expanded
+installed="$(find expanded -type d -name KongSheets.app -print -quit)"
+test -n "$installed"
+codesign --verify --strict --verbose "$installed"
+cmp "$bin" "$installed/Contents/MacOS/KongSheets"
+test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
+cp "$pkg" stage/
 ln -s /Applications stage/Applications
 dmg="KongSheets-$version.dmg"
 hdiutil create -volname "KongSheets $version" -srcfolder stage -format UDZO "$dmg"
 hdiutil verify "$dmg"
-shasum -a 256 "$dmg" | tee SHA256SUMS.txt
+shasum -a 256 "$dmg" "$pkg" | tee SHA256SUMS.txt
