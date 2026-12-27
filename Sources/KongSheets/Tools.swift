@@ -10,7 +10,7 @@ final class Choices:NSPopUpButton {
         font = .systemFont(ofSize:12)
     }
     required init?(coder:NSCoder){fatalError()}
-    @objc private func pick(){let i=indexOfSelectedItem;if i>0{handle(i-1)}}
+    @objc private func pick(){let i=self.indexOfSelectedItem;if i>0{handle(i-1)}}
 }
 
 extension Editor {

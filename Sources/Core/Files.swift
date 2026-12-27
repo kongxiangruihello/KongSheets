@@ -36,7 +36,7 @@ extension Book {
     }
     public static func read(_ url:URL)throws->Book {
         var b=Book()
-        let limit=Failure("文件超过首版限制（10 万行、256 列或解压后 64 MB）。")
+        let limit=Failure("文件超过编辑限制（10 万行、256 列或解压后 64 MB）。")
         if url.pathExtension.lowercased()=="csv" {
             let rows=table(try String(contentsOf:url,encoding:.utf8))
             guard rows.count<=100000 else{throw limit}

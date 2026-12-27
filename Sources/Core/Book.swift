@@ -23,7 +23,7 @@ public struct Sheet:Codable {
     public mutating func set(_ k:String,_ value:Cell){cells[k]=value == Cell() ? nil:value}
     public mutating func shift(rows:Bool,at i:Int,delta d:Int) throws {
         // Block structural edits if a formula cannot be safely rewritten.
-        let re=try NSRegularExpression(pattern:"[A-Za-z]+[0-9]+")
+        let re=try NSRegularExpression(pattern:#"(?i)(?<![A-Z0-9_])(\$?)([A-Z]+)(\$?)([0-9]+)(?![A-Z0-9_(])"#)
         var out=[String:Cell]()
         func moved(_ s:String)throws->String? {
             guard var (r,c)=pos(s.uppercased()) else{throw Failure("引用无效")}
@@ -36,10 +36,12 @@ public struct Sheet:Codable {
         for (k,var v) in cells {
             guard let key=try moved(k) else{continue}
             if v.raw.hasPrefix("=") {
+                guard !v.raw.contains("!"),!v.raw.contains("\""),!v.raw.contains("[") else{throw Failure("为避免引用错位，请先处理跨表或复杂公式。")}
                 let m=NSMutableString(string:v.raw)
                 for h in re.matches(in:v.raw,range:NSRange(location:0,length:m.length)).reversed(){
-                    guard let new=try moved(m.substring(with:h.range)) else{throw Failure("有公式引用这一行或列，请先调整公式。")}
-                    m.replaceCharacters(in:h.range,with:new)
+                    func part(_ i:Int)->String{m.substring(with:h.range(at:i))}
+                    guard let new=try moved(part(2)+part(4)),let (y,x)=pos(new) else{throw Failure("有公式引用这一行或列，请先调整公式。")}
+                    m.replaceCharacters(in:h.range,with:part(1)+col(x)+part(3)+String(y+1))
                 }
                 v.raw=m as String
             }

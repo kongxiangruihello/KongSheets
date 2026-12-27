@@ -34,6 +34,19 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             precondition(e.calc.display("B1")=="95")
             e.undo.undo()
             precondition(e.calc.display("B1")=="85")
+            e.grid.select(0,0)
+            e.edit(nil)
+            precondition(e.grid.inline.superview === e.grid)
+            e.grid.inline.stringValue="80"
+            e.controlTextDidEndEditing(Notification(name:NSControl.textDidEndEditingNotification,object:e.grid.inline))
+            precondition(e.calc.display("B1")=="90")
+            e.query.stringValue="80";e.replacement.stringValue="76";e.replace(false)
+            precondition(e.calc.display("B1")=="86")
+            e.grid.select(0,0);e.style{$0.kind=10}
+            precondition(e.sheet.cells["A1"]?.kind==10)
+            e.modify{$0.geometry.freezeRow=true}
+            precondition(e.sheet.geometry.freezeRow)
+            print("Inline editing, replacement, formatting and freezing passed")
             print("KongSheets smoke passed")
             exit(0)
         }
@@ -64,10 +77,10 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func home(){
         guard editor?.leave() != false else{return}
         editor=nil;source=nil;w.title="KongOffice   ·   KongSheets"
-        let title=label("KongSheets",40);title.textColor=green
+
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开表格…"){self.openFile()},Button("检查更新"){Updater.check(true)}])
-        let body=stack([label("K O N G   /   O F F I C E",12),title,actions],true);body.spacing=16
+        let actions=stack([new,Button("打开表格…"){self.openFile()},Button("成绩登记 · 40/60"){self.template(true)},Button("文献目录"){self.template(false)},Button("检查更新"){Updater.check(true)}])
+        let body=stack([Welcome(),actions],true);body.spacing=16
         if FileManager.default.fileExists(atPath:Editor.recovery.path){
             body.addArrangedSubview(Button("恢复上次未保存的工作簿"){
                 do{let b=try JSONDecoder().decode(Book.self,from:Data(contentsOf:Editor.recovery));self.start(b,"恢复副本",recover:true)}
@@ -75,9 +88,9 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             })
         }
         for (key,name) in [("fav","收藏"),("recent","最近打开")] {
-            body.addArrangedSubview(label(name,18))
+            let header=label(name,17);header.textColor=green;body.addArrangedSubview(header)
             let paths=list(key)
-            if paths.isEmpty{body.addArrangedSubview(label("暂无文档",12))}
+            if paths.isEmpty{body.addArrangedSubview(label(key=="fav" ? "点击文档旁的星标，方便下次打开。":"打开 XLSX 或 CSV 后，文档会出现在这里。",13))}
             for path in paths.prefix(5){
                 let u=URL(fileURLWithPath:path)
                 let link=Button(u.lastPathComponent){self.open(u)};link.toolTip=path
@@ -85,9 +98,9 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             }
         }
         let sc=NSScrollView();sc.hasVerticalScroller=true
-        let content=NSView(frame:NSRect(x:0,y:0,width:840,height:max(460,body.fittingSize.height+70)))
+        let content=LibraryPage(frame:NSRect(x:0,y:0,width:840,height:max(460,body.fittingSize.height+70)))
         body.frame=NSRect(origin:NSPoint(x:36,y:35),size:body.fittingSize);content.addSubview(body);sc.documentView=content
-        display(sc,in:w);sc.contentView.scroll(to:NSPoint(x:0,y:max(0,content.frame.height-sc.contentSize.height)))
+        sc.drawsBackground=false;display(sc,in:w)
     }
     func start(_ b:Book,_ name:String,_ url:URL?=nil,recover:Bool=false){
         guard editor?.leave() != false else{return}
@@ -104,7 +117,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
     func open(_ u:URL){
         do{let b=try Book.read(u)
-            if alert("以副本编辑", "原件将保留。仅导入单元格与基础公式，外部样式、日期格式、图表、合并区域等可能丢失。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
+            if alert("以副本编辑", "原件将保留。可导入基础格式、合并区域和行列尺寸。复杂样式、图表、隐藏状态及高级公式可能无法保留。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
         }catch{_=alert("无法打开",error.localizedDescription)}
     }
     func application(_ sender:NSApplication,open urls:[URL]){if let u=urls.first{open(u)}}
