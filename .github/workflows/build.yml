@@ -1,0 +1,10 @@
+name: macOS
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - if: hashFiles('Package.swift') != ''
+        run: swift test
