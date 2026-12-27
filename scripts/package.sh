@@ -15,7 +15,7 @@ for cpu in arm64 x86_64; do
 done
 bin="$app/Contents/MacOS/KongSheets"
 lipo -create arm64 x86_64 -output "$bin"
-lipo -verify_arch arm64 x86_64 "$bin"
+lipo "$bin" -verify_arch arm64 x86_64
 chmod +x "$bin"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
