@@ -86,6 +86,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 e.grid.select(2,1);e.chooseList(NSMenuItem(title:"出勤",action:nil,keyEquivalent:""))
                 check(e.calc.display("B3")=="出勤","validation dropdown")
                 try Updater.testProgress()
+                try e.testCharts()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
