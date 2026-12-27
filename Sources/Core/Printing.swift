@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public struct PrintLayout:Codable,Equatable {
     public static let papers=["A4","A3","A5","Letter","Legal"]
