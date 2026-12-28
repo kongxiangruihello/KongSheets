@@ -2,11 +2,11 @@ import SwiftUI
 
 struct AppUpdateView: View {
     @ObservedObject var controller: AppUpdateController
-    var returnToReading: () -> Void = {}
+    var returnToSheet: () -> Void = {}
     var install: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack { Image(systemName:"arrow.down.app").font(.largeTitle).foregroundStyle(Color(nsColor:green)); VStack(alignment: .leading) { Text("KongSheets 更新").font(.title2.bold()); Text("当前版本 "+controller.current.description).foregroundStyle(.secondary) }; Spacer(); Button("返回表格", action: returnToReading).keyboardShortcut(.cancelAction) }
+            HStack { Image(systemName:"arrow.down.app").font(.largeTitle).foregroundStyle(Color(nsColor:green)); VStack(alignment: .leading) { Text("KongSheets 更新").font(.title2.bold()); Text("当前版本 "+controller.current.description).foregroundStyle(.secondary) }; Spacer(); Button("返回表格", action: returnToSheet).keyboardShortcut(.cancelAction) }
             Text(controller.message).textSelection(.enabled).accessibilityLabel("更新状态").accessibilityValue(controller.message)
             if controller.phase == .downloading {
                 ProgressView(value: controller.progress.fraction).accessibilityLabel("更新下载进度")
@@ -46,7 +46,7 @@ struct AppUpdateView: View {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             window.title = "检查 KongSheets 更新"; window.identifier = NSUserInterfaceItemIdentifier("kongsheets-update"); window.contentMinSize = NSSize(width: 500, height: 480); window.isReleasedWhenClosed = false
             window.titlebarAppearsTransparent=true
-            window.contentView = NSHostingView(rootView: AppUpdateView(controller: controller, returnToReading: { [weak window] in window?.close() }, install: { [weak self] in self?.install() })); window.center(); self.window = window
+            window.contentView = NSHostingView(rootView: AppUpdateView(controller: controller, returnToSheet: { [weak window] in window?.close() }, install: { [weak self] in self?.install() })); window.center(); self.window = window
         }
         window?.makeKeyAndOrderFront(nil)
         controller.loadInstallationResult(result)

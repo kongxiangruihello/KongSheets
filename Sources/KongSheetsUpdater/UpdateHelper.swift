@@ -44,7 +44,7 @@ import KongSheetsUpdateKit
             }
             guard !runningTarget() else { throw UpdateInstallFailure("原程序仍在运行，已停止安装，请退出后重试") }
             let report: @MainActor @Sendable (Int, String) -> Void = { [weak self] step, text in self?.bar.doubleValue = Double(step); self?.status.stringValue = text }
-            let job = job
+            let job = self.job
             let transaction = try await Task.detached(priority: .userInitiated) { try UpdateInstallCore.install(job) { step, text in Task { @MainActor in report(step, text) } } }.value
             self.transaction = transaction
             launched = try await launch(job.target, arguments: ["--kongsheets-update-job", job.file.path])

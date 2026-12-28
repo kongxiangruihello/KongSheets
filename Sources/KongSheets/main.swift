@@ -107,7 +107,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         AppUpdateInstaller.acknowledgeLaunch()
     }
     @objc func findCells(_ s:Any?){editor?.toggleFind()}
-    @objc func updates(_ s:Any?){AppUpdateWindow.shared.show()}
+    @objc func updates(_ s:Any?){Task { @MainActor in AppUpdateWindow.shared.show() }}
     @objc func newBook(_ s:Any?){start(Book(),"未命名")}
     @objc func choose(_ s:Any?){openFile()}
     @objc func back(_ s:Any?){if let d=editor{closeTab(d)}else{w.performClose(nil)}}
@@ -127,7 +127,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         suspend();editor=nil;w.isDocumentEdited=false;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开工作簿…"){self.openFile()},Button("图表示例"){self.chartExample()},Button("检查更新"){AppUpdateWindow.shared.show()}])
+        let actions=stack([new,Button("打开工作簿…"){self.openFile()},Button("图表示例"){self.chartExample()},Button("检查更新"){Task { @MainActor in AppUpdateWindow.shared.show() }}])
         let heading=label("教学与研究",18);heading.textColor = .labelColor
         let templates=stack(Templates.names.indices.map{TemplateCard($0)});templates.spacing=12
         let body=stack([Welcome(),actions],true);body.spacing=15
