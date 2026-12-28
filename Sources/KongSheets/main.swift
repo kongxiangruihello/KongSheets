@@ -18,7 +18,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 if self.responds(to:item.action){item.target=self}
             }
         }
-        menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("回退至 1.1.0…","rollback",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
+        menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("退出 KongSheets","terminate","q")])
         menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("全部保存","saveAll","s"),("历史版本…","history",""),("关闭标签页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
         menu("单元格",[("设置单元格格式…","formatCells","1"),("连续格式刷","repeatPainter",""),("仅粘贴数值","pasteValues","v"),("仅粘贴格式","pasteFormats","v"),("向下填充","fillDown","d"),("向右填充","fillRight","r"),("粗体","boldCell","b"),("斜体","italicCell","i"),("编辑批注","editNote","m")])
@@ -104,15 +104,10 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }
         if editor==nil{home()}
         w.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
-        if defaults.object(forKey:"auto") as? Bool ?? true {Updater.check(false)}
+        AppUpdateInstaller.acknowledgeLaunch()
     }
     @objc func findCells(_ s:Any?){editor?.toggleFind()}
-    @objc func rollback(_ s:Any?){Updater.check(true,rollback:true)}
-    @objc func updates(_ s:Any?){Updater.check(true)}
-    @objc func settings(_ s:Any?){
-        let flag=defaults.object(forKey:"auto") as? Bool ?? true
-        if alert("软件更新","启动时自动检查更新已"+(flag ? "开启":"关闭"),[flag ? "关闭自动检查":"开启自动检查","取消"])==0{defaults.set(!flag,forKey:"auto")}
-    }
+    @objc func updates(_ s:Any?){AppUpdateWindow.shared.show()}
     @objc func newBook(_ s:Any?){start(Book(),"未命名")}
     @objc func choose(_ s:Any?){openFile()}
     @objc func back(_ s:Any?){if let d=editor{closeTab(d)}else{w.performClose(nil)}}
@@ -132,7 +127,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         suspend();editor=nil;w.isDocumentEdited=false;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开工作簿…"){self.openFile()},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
+        let actions=stack([new,Button("打开工作簿…"){self.openFile()},Button("图表示例"){self.chartExample()},Button("检查更新"){AppUpdateWindow.shared.show()}])
         let heading=label("教学与研究",18);heading.textColor = .labelColor
         let templates=stack(Templates.names.indices.map{TemplateCard($0)});templates.spacing=12
         let body=stack([Welcome(),actions],true);body.spacing=15

@@ -11,8 +11,16 @@ done
 iconutil -c icns AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 for cpu in arm64 x86_64; do
   swift build -c release --arch "$cpu" --product KongSheets
+  swift build -c release --arch "$cpu" --product KongSheetsUpdater
+  cp "$(swift build -c release --arch "$cpu" --show-bin-path)/KongSheetsUpdater" "helper-$cpu"
   cp "$(swift build -c release --arch "$cpu" --show-bin-path)/KongSheets" "$cpu"
 done
+mkdir -p "$app/Contents/Helpers"
+helper="$app/Contents/Helpers/KongSheetsUpdater"
+lipo -create helper-arm64 helper-x86_64 -output "$helper"
+lipo "$helper" -verify_arch arm64 x86_64
+chmod +x "$helper"
+codesign --force -s - "$helper"
 bin="$app/Contents/MacOS/KongSheets"
 lipo -create arm64 x86_64 -output "$bin"
 lipo "$bin" -verify_arch arm64 x86_64
@@ -40,7 +48,7 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 find .build/checkouts/ZIPFoundation -maxdepth 1 -iname 'license*' -exec cp {} "$app/Contents/Resources/ZIPFoundation-LICENSE" \;
 codesign --force -s - "$app"
-codesign --verify --strict --verbose "$app"
+codesign --verify --deep --strict --verbose "$app"
 echo "Running packaged application smoke on $(uname -m)"
 "$bin" --smoke-test
 pkg="KongSheets-$version.pkg"
