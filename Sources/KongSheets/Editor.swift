@@ -26,6 +26,7 @@ func display(_ view:NSView,in window:NSWindow){
     NSLayoutConstraint.activate([view.leadingAnchor.constraint(equalTo:base.leadingAnchor,constant:14),view.trailingAnchor.constraint(equalTo:base.trailingAnchor,constant:-14),view.topAnchor.constraint(equalTo:base.topAnchor,constant:12),view.bottomAnchor.constraint(equalTo:base.bottomAnchor,constant:-12)])
 }
 final class Editor:NSObject,NSTextFieldDelegate {
+    var pictureViews=[PictureView]()
     var brush:Cell?
     weak var brushButton:Button?
     let findScope=NSPopUpButton()
@@ -45,7 +46,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     var pending:DispatchWorkItem?
     static let recovery=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("KongSheets/draft.json")
     init(_ w:NSWindow,_ b:Book,_ name:String){
-        book=b;window=w;super.init()
+        book=b;window=w;index=b.sheets.firstIndex{$0.visibility==nil} ?? 0;super.init()
         w.title=name;undo.levelsOfUndo=40
         grid.owner=self;grid.resizeGrid()
         let scroll=NSScrollView()
@@ -75,7 +76,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
                 b.contentTintColor=green
             }
         }
-        let bar=tools()
+        let bar=tools();bar.addArrangedSubview(layoutMenu())
         for row in [top,bar]{
             row.wantsLayer=true;row.layer?.cornerRadius=8
             row.layer?.backgroundColor=green.withAlphaComponent(0.055).cgColor
@@ -99,9 +100,13 @@ final class Editor:NSObject,NSTextFieldDelegate {
     func refresh(_ changed:String?=nil){
         if let key=changed{calc.update(book,sheet:index,key:key)}
         else{calc=Calculator(book,index)}
-        updateFilter();grid.resizeGrid();grid.needsDisplay=true;info();syncPlots()
+        updateFilter();grid.resizeGrid();grid.needsDisplay=true
+        if sheet.geometry.hiddenRows.contains(grid.r) || sheet.geometry.hiddenCols.contains(grid.c){grid.select(grid.r,grid.c)}
+        info();syncPlots();syncPictures()
+        if changed != nil{return}
         tabs.removeAllItems();tabs.addItems(withTitles:book.sheets.map{$0.name});tabs.selectItem(at:index)
         for (i,s) in book.sheets.enumerated(){
+            tabs.item(at:i)?.isHidden=s.visibility != nil
             if let color=tint(s.tabColor){
                 let dot=NSImage(size:NSSize(width:14,height:14),flipped:false){_ in color.setFill();NSBezierPath(ovalIn:NSRect(x:2,y:2,width:10,height:10)).fill();return true}
                 tabs.item(at:i)?.image=dot
@@ -117,6 +122,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
             assistant.hint.stringValue=calc.display(g.key)+"   "+reason
         }
         showStatistics()
+        if !g.extra.isEmpty{status.stringValue="已选 "+String(g.blocks.count)+" 个区域 · ⌘C 按选择顺序复制";return}
         let count=(state.hidden.isEmpty ? g.rows.count:g.rows.filter{!state.hidden.contains($0)}.count)*g.cols.count
         if count>50000{status.stringValue="已选 \(count) 格";return}
         var n=0,sum=0.0
@@ -133,11 +139,11 @@ final class Editor:NSObject,NSTextFieldDelegate {
                 }else{try b.sheets[i].validChanges(from:sheet)}
             }catch{info();_=alert("未写入数据",error.localizedDescription);return}
         }
-        if index != i{state.reset()}
+        if index != i{state.reset();grid.extra=[]}
         state.flags=[]
         let prior=book,old=index
         undo.registerUndo(withTarget:self){$0.change(prior,old,changed)}
-        book=b;index=i;refresh(changed);mark()
+        book=b;index=b.sheets[i].visibility==nil ? i:(b.sheets.firstIndex{$0.visibility==nil} ?? 0);refresh(changed);mark()
     }
     func mark(){
         dirty=true;window.isDocumentEdited=true;pending?.cancel()
@@ -187,9 +193,15 @@ final class Editor:NSObject,NSTextFieldDelegate {
         v.raw=formula.stringValue;var b=book;b.sheets[index].set(grid.key,v);change(b,index,grid.key)
     }
     func apply(_ f:(Cell)->Cell){
-        guard grid.rows.count*grid.cols.count<=100000 else{_=alert("请分批操作，每次最多 10 万格");return}
+        guard grid.blocks.reduce(0,{$0+($1.right-$1.left+1)*($1.bottom-$1.top+1)})<=100000 else{_=alert("请分批操作，每次最多 10 万格");return}
         var b=book
-        for r in grid.rows where !state.hidden.contains(r){for c in grid.cols{let k=address(r,c);b.sheets[index].set(k,f(sheet.cells[k] ?? Cell()))}}
+        for a in grid.blocks{
+            for r in a.top...a.bottom where !state.hidden.contains(r) && !sheet.geometry.hiddenRows.contains(r){
+                for c in a.left...a.right where !sheet.geometry.hiddenCols.contains(c){
+                    let k=address(r,c);b.sheets[index].set(k,f(sheet.cells[k] ?? Cell()))
+                }
+            }
+        }
         change(b,index)
     }
     func format(_ mask:Int){style{$0.style ^= mask}}
@@ -206,7 +218,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         while b.sheets.contains(where:{$0.name=="工作表\(n)"}){n+=1}
         b.sheets.append(Sheet("工作表\(n)"));change(b,b.sheets.count-1);grid.select(0,0)
     }
-    func remove(){if book.referenced(index){_=alert("其他工作表仍在引用本表，无法删除。");return};if book.sheets.count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
+    func remove(){if book.referenced(index){_=alert("其他工作表仍在引用本表，无法删除。");return};if book.sheets.filter({$0.visibility==nil}).count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
     func rename(){
         let a=NSAlert(),f=NSTextField(frame:NSRect(x:0,y:0,width:240,height:24))
         f.stringValue=sheet.name;a.accessoryView=f;a.messageText="工作表名称";a.addButton(withTitle:"确定");a.addButton(withTitle:"取消")
@@ -221,6 +233,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func save(_ other:Bool=false)->Bool{
         commit()
+        if book.compatibility?.isEmpty==false && alert("保存前检查",compatibilityText,["取消","继续保存副本"]) != 1{return false}
         var u=destination
         if other || u==nil {
             let panel=NSSavePanel();panel.nameFieldStringValue=window.title+" 副本.xlsx"

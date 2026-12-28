@@ -60,18 +60,19 @@ public struct PagePlan {
     public init(_ sheet:Sheet,_ p:PrintLayout)throws{
         try p.validate()
         let a=p.area ?? sheet.usedArea,l=sheet.geometry
-        let rows=a.top...a.bottom,cols=a.left...a.right
+        let rows=(a.top...a.bottom).filter{!l.hiddenRows.contains($0)},cols=(a.left...a.right).filter{!l.hiddenCols.contains($0)}
+        guard let firstRow=rows.first,!cols.isEmpty else{throw Failure("打印范围没有可见行列。")}
         let width=cols.reduce(0.0){$0+Self.column($1,l)}
         let height=rows.reduce(0.0){$0+Self.row($1,l)}
         let frame=p.content
-        let repeated=p.repeatTop ? a.top:nil
-        let repeatHeight=p.repeatTop && rows.count>1 ? Self.row(a.top,l):0
-        let tallest=rows.dropFirst().map{Self.row($0,l)}.max() ?? Self.row(a.top,l)
+        let repeated=p.repeatTop ? firstRow:nil
+        let repeatHeight=p.repeatTop && rows.count>1 ? Self.row(firstRow,l):0
+        let tallest=rows.dropFirst().map{Self.row($0,l)}.max() ?? Self.row(firstRow,l)
         let widest=cols.map{Self.column($0,l)}.max() ?? 1
-        var ratio=min(1.0,frame.width/widest,frame.height/(tallest+repeatHeight),frame.height/Self.row(a.top,l))
+        var ratio=min(1.0,frame.width/widest,frame.height/(tallest+repeatHeight),frame.height/Self.row(firstRow,l))
         if p.fit>=1{ratio=min(ratio,frame.width/width)}
         if p.fit==2{ratio=min(ratio,frame.height/height)}
-        func groups(_ range:ClosedRange<Int>,_ limit:Double,_ cuts:Set<Int>,_ first:Int?,_ size:(Int)->Double)->[[Int]]{
+        func groups(_ range:[Int],_ limit:Double,_ cuts:Set<Int>,_ first:Int?,_ size:(Int)->Double)->[[Int]]{
             var groups=[[Int]](),items=[Int](),length=0.0
             for i in range{
                 let v=size(i)*ratio

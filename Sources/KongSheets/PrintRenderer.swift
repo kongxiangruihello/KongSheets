@@ -14,7 +14,7 @@ enum PrintRenderer{
     }
     static func make(_ book:Book,_ indices:[Int],charts:Bool=true)throws->PrintResult{
         var items=[Batch](),total=0,smallest=1.0
-        for i in indices{
+        for i in indices where book.sheets[i].visibility==nil{
             let sheet=book.sheets[i],p=sheet.printing ?? PrintLayout()
             let plan=try PagePlan(sheet,p)
             let plots=charts ? (sheet.charts ?? []).filter{plot in
@@ -102,6 +102,7 @@ enum PrintRenderer{
                     (cell.border==true ? NSColor.darkGray:NSColor(white:0.76,alpha:1)).setStroke()
                     let border=NSBezierPath(rect:rect);border.lineWidth=cell.border==true ? 0.7:0.35;border.stroke()
                 }
+                cell.drawEdges(rect)
                 if raw.isEmpty{continue}
                 let size=min(Double(cell.size ?? 12)*0.8,h*0.68)
                 var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
@@ -110,9 +111,9 @@ enum PrintRenderer{
                 let para=NSMutableParagraphStyle()
                 para.alignment=cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(raw) != nil) ? .right:.left
                 para.lineBreakMode=cell.wrap==true ? .byCharWrapping:.byTruncatingTail
-                let value=cell.formatted(raw) as NSString
+                let value=cell.attributed(cell.formatted(raw),font,tint(cell.ink) ?? NSColor.black,para)
                 let top=cell.wrap==true ? 1:max(0,(h-size*1.35)/2)
-                value.draw(in:NSRect(x:x+3+inset,y:y+top,width:w-6-inset,height:h-top),withAttributes:[.font:font,.paragraphStyle:para,.foregroundColor:tint(cell.ink) ?? NSColor.black])
+                value.draw(in:NSRect(x:x+3+inset,y:y+top,width:w-6-inset,height:h-top))
             }
             y+=rowHeight[i]
         }

@@ -44,9 +44,9 @@ extension Editor {
         let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关"]){e,i in
             e.style{v in
                 switch i{
-                case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i]
-                case 4:v.border=true
-                case 5:v.border=nil
+                case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i];v.formatCode=nil
+                case 4:v.border=true;v.edges=nil
+                case 5:v.border=nil;v.edges=nil
                 case 7...9:v.alignment=["left","center","right"][i-7]
                 case 10:v.wrap=v.wrap==true ? nil:true
                 default:v=v.styled(like:Cell())
@@ -62,7 +62,7 @@ extension Editor {
             e.modify{try $0.fill(e.grid.area,across:i%2==1,series:i>=2)}
         }
         let freeze=menu("冻结",["冻结首行","冻结首列","冻结首行与首列","取消冻结"]){e,i in
-            e.modify{s in s.geometry.freezeRow=i==0 || i==2;s.geometry.freezeCol=i==1 || i==2}
+            e.modify{s in s.geometry.fixedRows=(i==0 || i==2) ? 1:0;s.geometry.fixedCols=(i==1 || i==2) ? 1:0}
         }
         let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽"]){e,i in
             if i>=6{e.fit(i==6,i==6 ? e.grid.rows:e.grid.cols)}
@@ -93,7 +93,9 @@ extension Editor {
         let all=findScope.indexOfSelectedItem==1
         let indices=all ? Array(book.sheets.indices):[index]
         return indices.flatMap{i in
-            book.sheets[i].matches(query.stringValue).compactMap{k -> (Int,String)? in
+            guard book.sheets[i].visibility==nil else{return [(Int,String)]()}
+            return book.sheets[i].matches(query.stringValue).compactMap{k -> (Int,String)? in
+                if let (r,c)=pos(k),book.sheets[i].geometry.hiddenRows.contains(r) || book.sheets[i].geometry.hiddenCols.contains(c){return nil}
                 if !all,state.hidden.contains(pos(k)!.0){return nil}
                 return (i,k)
             }

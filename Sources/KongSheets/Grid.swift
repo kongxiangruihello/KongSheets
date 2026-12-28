@@ -23,9 +23,12 @@ private struct Axis {
         while h-l>1{let m=(l+h)/2;if at(m)>p{h=m}else{l=m}}
         return l
     }
-    func visible(_ offset:CGFloat,_ end:CGFloat,_ fixed:Bool)->[Int]{
+    func visible(_ offset:CGFloat,_ end:CGFloat,_ fixed:Int)->[Int]{
         var result=Array(hit(offset+start)...hit(max(offset+start,end)))
-        if fixed{result.removeAll{$0==0};result.append(0)}
+        if fixed>0{
+            result.removeAll{$0<fixed}
+            result.append(contentsOf:0..<min(fixed,hit(max(0,end-offset))+1))
+        }
         return result
     }
 }
@@ -34,6 +37,8 @@ final class Grid:NSView {
     var r=0,c=0,y=0,x=0
     var rows:ClosedRange<Int>{min(r,y)...max(r,y)}
     var cols:ClosedRange<Int>{min(c,x)...max(c,x)}
+    var extra=[Span]()
+    var blocks:[Span]{extra+[area]}
     var area:Span{Span(r,c,y,x)}
     var key:String{address(r,c)}
     private var h=Axis(52,120,256),v=Axis(28,28,100000)
@@ -51,9 +56,11 @@ final class Grid:NSView {
     override var acceptsFirstResponder:Bool{true}
     func resizeGrid(){
         let m=owner.sheet.geometry
-        if h.stops.isEmpty || model.widths != m.widths{h.update(m.widths)}
-        if v.stops.isEmpty || model.heights != m.heights || filteredRows != owner.state.hidden{
-            filteredRows=owner.state.hidden
+        if h.stops.isEmpty || model.widths != m.widths || model.hiddenCols != m.hiddenCols{
+            var sizes=m.widths;for c in m.hiddenCols{sizes[c]=0};h.update(sizes)
+        }
+        if v.stops.isEmpty || model.heights != m.heights || filteredRows != owner.state.hidden.union(m.hiddenRows){
+            filteredRows=owner.state.hidden.union(m.hiddenRows)
             var sizes=m.heights
             for row in filteredRows{sizes[row]=0}
             v.update(sizes)
@@ -64,22 +71,26 @@ final class Grid:NSView {
         model.merges.first{$0.contains(row,column)} ?? Span(row,column,row,column)
     }
     func box(_ m:Span)->NSRect{
-        let dx=model.freezeCol && m.left==0 ? visibleRect.minX:0
-        let dy=model.freezeRow && m.top==0 ? visibleRect.minY:0
+        let dx=m.left<model.fixedCols ? visibleRect.minX:0
+        let dy=m.top<model.fixedRows ? visibleRect.minY:0
         return NSRect(x:h.at(m.left)+dx,y:v.at(m.top)+dy,width:h.at(m.right+1)-h.at(m.left),height:v.at(m.bottom+1)-v.at(m.top))
     }
-    func select(_ row:Int,_ column:Int,_ extend:Bool=false){
+    func select(_ row:Int,_ column:Int,_ extend:Bool=false,_ append:Bool=false){
+        if !extend{if append{extra.append(area)}else{extra=[]}}
         y=max(0,min(row,99999));x=max(0,min(column,255))
-        if filteredRows.contains(y){
-            let d=row>=r ? 1:-1
-            while filteredRows.contains(y){y+=d}
-            if y>99999{y=r}
+        func available(_ n:Int,_ current:Int,_ limit:Int,_ hidden:Set<Int>)->Int{
+            let d=n>=current ? 1:-1
+            var k=n
+            while hidden.contains(k){k+=d}
+            if k<0 || k>=limit{k=n;while hidden.contains(k){k-=d}}
+            return max(0,min(limit-1,k))
         }
+        y=available(y,r,100000,filteredRows);x=available(x,c,256,model.hiddenCols)
         if !extend{
             let m=span(y,x);r=m.top;c=m.left;y=r;x=c
         }
         var target=box(Span(y,x,y,x))
-        let left=h.at(model.freezeCol && x>0 ? 1:0),top=v.at(model.freezeRow && y>0 ? 1:0)
+        let left=h.at(x>=model.fixedCols ? model.fixedCols:0),top=v.at(y>=model.fixedRows ? model.fixedRows:0)
         target.origin.x-=left;target.size.width+=left
         target.origin.y-=top;target.size.height+=top
         scrollToVisible(target);needsDisplay=true;owner.info()
@@ -104,7 +115,7 @@ final class Grid:NSView {
     override func draw(_ dirtyRect:NSRect){
         NSColor.textBackgroundColor.setFill();dirtyRect.fill()
         let view=visibleRect
-        let rr=v.visible(view.minY,view.maxY,model.freezeRow).filter{!filteredRows.contains($0)},cc=h.visible(view.minX,view.maxX,model.freezeCol)
+        let rr=v.visible(view.minY,view.maxY,model.fixedRows).filter{!filteredRows.contains($0)},cc=h.visible(view.minX,view.maxX,model.fixedCols).filter{!model.hiddenCols.contains($0)}
         func paint(_ b:NSRect,_ value:String,_ cell:Cell,_ selected:Bool,_ header:Bool,_ mark:Indicator?=nil){
             let background=tint(cell.fill) ?? (cell.style&4==4 ? tint("D5F2E4"):nil)
             (header ? NSColor.windowBackgroundColor:background ?? NSColor.textBackgroundColor).setFill();b.fill()
@@ -112,6 +123,7 @@ final class Grid:NSView {
             if selected{green.withAlphaComponent(0.13).setFill();b.fill()}
             (cell.border==true ? green:NSColor.gridColor).setStroke()
             let frame=NSBezierPath(rect:b);frame.lineWidth=cell.border==true ? 1.5:0.6;frame.stroke()
+            cell.drawEdges(b)
             if value.isEmpty{return}
             let p=NSMutableParagraphStyle();p.lineBreakMode = cell.wrap==true ? .byCharWrapping:.byTruncatingTail
             p.alignment=header || cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(value) != nil) ? .right:.left
@@ -121,7 +133,7 @@ final class Grid:NSView {
             if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
             let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil && mark?.type != "colorScale" ? .labelColor:.black))
             let text=cell.formatted(value)
-            (text as NSString).draw(in:b.divided(atDistance:inset,from:.minXEdge).remainder.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
+            cell.attributed(text,font,color,p).draw(in:b.divided(atDistance:inset,from:.minXEdge).remainder.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)))
         }
         var drawn=Set<String>()
         for row in rr{for column in cc{
@@ -132,7 +144,7 @@ final class Grid:NSView {
             let value=owner.calc.display(k)
             if let rule=owner.sheet.rules?.first(where:{$0.color != nil && $0.area.contains(row,column) && $0.matches(value)}){cell.fill=rule.color}
             if owner.state.flags.contains(k){cell.fill="FFCD82"}
-            paint(b,value,cell,area.overlaps(m),false,Indicator(owner.sheet,owner.calc,row,column,value))
+            paint(b,value,cell,area.overlaps(m) || extra.contains(where:{$0.overlaps(m)}),false,Indicator(owner.sheet,owner.calc,row,column,value))
             if cell.note != nil{
                 let mark=NSBezierPath();mark.move(to:NSPoint(x:b.maxX-10,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY+10));mark.close()
                 NSColor.systemOrange.setFill();mark.fill()
@@ -154,7 +166,7 @@ final class Grid:NSView {
         if let a=extensionArea{
             let path=NSBezierPath(rect:box(a));green.withAlphaComponent(0.1).setFill();path.fill();green.setStroke();path.lineWidth=2;path.stroke()
         }
-        if filteredRows.isEmpty && !model.merges.contains(where:{$0.overlaps(area)}){
+        if extra.isEmpty && filteredRows.isEmpty && model.hiddenCols.isEmpty && !model.merges.contains(where:{$0.overlaps(area)}){
             NSColor.textBackgroundColor.setFill();handle.insetBy(dx:-1,dy:-1).fill();green.setFill();handle.fill()
         }
         for row in rr{var b=box(Span(row,0,row,0));b.origin.x=view.minX;b.size.width=h.start;paint(b,String(row+1),Cell(),rows.contains(row),true)}
@@ -162,8 +174,8 @@ final class Grid:NSView {
         paint(NSRect(x:view.minX,y:view.minY,width:h.start,height:v.start),"",Cell(),false,true)
     }
     func point(_ p:NSPoint)->(Int,Int){
-        let row=model.freezeRow && p.y<visibleRect.minY+v.at(1) ? 0:v.hit(p.y)
-        let column=model.freezeCol && p.x<visibleRect.minX+h.at(1) ? 0:h.hit(p.x)
+        let row=p.y<visibleRect.minY+v.at(model.fixedRows) ? v.hit(p.y-visibleRect.minY):v.hit(p.y)
+        let column=p.x<visibleRect.minX+h.at(model.fixedCols) ? h.hit(p.x-visibleRect.minX):h.hit(p.x)
         return(row,column)
     }
     override func mouseDown(with e:NSEvent){
@@ -185,7 +197,7 @@ final class Grid:NSView {
             return
         }
         if owner.brush != nil{painting=true;select(row,column);return}
-        if handle.contains(p),filteredRows.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){seed=area;return}
+        if extra.isEmpty,handle.contains(p),filteredRows.isEmpty,model.hiddenCols.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){seed=area;return}
         let rect=box(span(row,column))
         if p.x>=rect.maxX-10,p.y<=rect.minY+10,owner.sheet.cells[span(row,column).first]?.note != nil{
             select(row,column);owner.note();return
@@ -196,7 +208,8 @@ final class Grid:NSView {
                 select(row,column);owner.listMenu(options,at:p);return
             }
         }
-        select(row,column,e.modifierFlags.contains(.shift))
+        select(row,column,e.modifierFlags.contains(.shift),e.modifierFlags.contains(.command))
+        if e.modifierFlags.contains(.option),owner.sheet.cells[key]?.link != nil{owner.openLink();return}
         if e.clickCount==2{owner.edit(nil)}
     }
     override func mouseDragged(with e:NSEvent){
@@ -215,7 +228,7 @@ final class Grid:NSView {
         if let d=drag{
             let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
             if d.row{model.heights[d.i]=max(20,min(400,n));var sizes=model.heights;for row in filteredRows{sizes[row]=0};v.update(sizes)}
-            else{model.widths[d.i]=max(38,min(700,n));h.update(model.widths)}
+            else{model.widths[d.i]=max(38,min(700,n));var widths=model.widths;for c in model.hiddenCols{widths[c]=0};h.update(widths)}
             needsDisplay=true;return
         }
         let (a,b)=point(p);select(a,b,true)
@@ -233,7 +246,7 @@ final class Grid:NSView {
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
         switch e.keyCode {
-        case 53:seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
+        case 53:extra=[];seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
         case 123:select(y,x-1,ext)
         case 124:select(y,ext ? x+1:span(r,c).right+1,ext)
         case 125:select(ext ? y+1:span(r,c).bottom+1,x,ext)
@@ -259,5 +272,5 @@ final class Grid:NSView {
     }
     @objc func copy(_ sender:Any?){owner.copyCells()}
     @objc func paste(_ sender:Any?){owner.pasteCells()}
-    @objc func cut(_ sender:Any?){if owner.copyCells(cut:true){owner.apply{var v=$0;v.raw="";v.note=nil;return v}}}
+    @objc func cut(_ sender:Any?){guard extra.isEmpty else{_=alert("多区域请使用复制");return};if owner.copyCells(cut:true){owner.apply{var v=$0;v.raw="";v.note=nil;return v}}}
 }

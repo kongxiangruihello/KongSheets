@@ -56,7 +56,7 @@ struct Styles {
             xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'/></xf>"
         }
         return """
-        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="\(codes.count)">\(numbers)</numFmts><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="2"><border/><border>\(edge)</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="\(codes.count)">\(numbers)</numFmts><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="\(items.count)">\(borders)</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
         """
     }
 }

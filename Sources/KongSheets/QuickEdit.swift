@@ -2,16 +2,28 @@ import AppKit
 import Core
 
 struct Clip:Codable{
-    let rows:[Int],col:Int,cut:Bool,cells:[[Cell]],values:[[String]]
+    let rows:[Int],col:Int,origins:[[Int]],cut:Bool,cells:[[Cell]],values:[[String]]
 }
 extension Editor{
     @discardableResult func copyCells(cut:Bool=false,board:NSPasteboard = .general)->Bool{
-        guard grid.rows.count*grid.cols.count<=100000 else{_=alert("每次最多复制 10 万格");return false}
-        let rows=grid.rows.filter{!state.hidden.contains($0)}
+        guard grid.blocks.reduce(0,{$0+($1.bottom-$1.top+1)*($1.right-$1.left+1)})<=100000 else{_=alert("每次最多复制 10 万格");return false}
+        var rows=[Int](),cols=[[Int]]()
+        let layout=sheet.geometry
+        for a in grid.blocks{
+            let visible=(a.left...a.right).filter{!layout.hiddenCols.contains($0)}
+            if visible.isEmpty{continue}
+            for r in a.top...a.bottom where !state.hidden.contains(r) && !layout.hiddenRows.contains(r){
+                rows.append(r);cols.append(visible)
+            }
+        }
         guard !rows.isEmpty else{return false}
-        let cells=rows.map{r in grid.cols.map{sheet.cells[address(r,$0)] ?? Cell()}}
-        let values=rows.map{r in grid.cols.map{calc.display(address(r,$0))}}
-        let clip=Clip(rows:rows,col:grid.cols.lowerBound,cut:cut,cells:cells,values:values)
+        var cells=[[Cell]](),values=[[String]]()
+        for j in rows.indices{
+            let r=rows[j]
+            cells.append(cols[j].map{sheet.cells[address(r,$0)] ?? Cell()})
+            values.append(cols[j].map{calc.display(address(r,$0))})
+        }
+        let clip=Clip(rows:rows,col:grid.cols.lowerBound,origins:cols,cut:cut,cells:cells,values:values)
         guard let bytes=try? JSONEncoder().encode(clip) else{return false}
         board.clearContents()
         let text=cells.map{$0.map{$0.raw}.joined(separator:"\t")}.joined(separator:"\n")
@@ -25,16 +37,17 @@ extension Editor{
         if !state.hidden.isEmpty && cells.count>1{_=alert("请先清除筛选再粘贴多行数据。");return}
         guard !cells.isEmpty,grid.r+cells.count<=100000,cells.allSatisfy({grid.c+$0.count<=256}),cells.reduce(0,{$0+$1.count})<=100000 else{_=alert("粘贴范围过大");return}
         if let a=clip{
-            guard a.rows.count==cells.count,(0...255).contains(a.col),a.rows.allSatisfy({(0..<100000).contains($0)}),a.values.map({$0.count})==cells.map({$0.count}) else{return}
+            guard a.origins.map({$0.count})==cells.map({$0.count}),a.origins.allSatisfy({$0.allSatisfy{(0..<256).contains($0)}}),a.rows.count==cells.count,(0...255).contains(a.col),a.rows.allSatisfy({(0..<100000).contains($0)}),a.values.map({$0.count})==cells.map({$0.count}) else{return}
         }
         let target=Span(grid.r,grid.c,grid.r+cells.count-1,grid.c+max(0,(cells.map{$0.count}.max() ?? 1)-1))
+        if sheet.geometry.hiddenRows.contains(where:{(target.top...target.bottom).contains($0)}) || sheet.geometry.hiddenCols.contains(where:{(target.left...target.right).contains($0)}){_=alert("目标区域含隐藏行列，请先取消隐藏。");return}
         if sheet.geometry.merges.contains(where:{$0.overlaps(target)}) && (target.bottom != grid.r || target.right != grid.c){_=alert("请先拆分粘贴区域内的合并单元格");return}
         var b=book
         do{
             for (r,row) in cells.enumerated(){for (c,var v) in row.enumerated(){
                 let key=address(grid.r+r,grid.c+c)
                 var old=sheet.cells[key] ?? Cell()
-                if let a=clip,!a.cut,mode==0 || mode==2{v=try v.translated(grid.r+r-a.rows[r],grid.c-a.col)}
+                if let a=clip,!a.cut,mode==0 || mode==2{v=try v.translated(grid.r+r-a.rows[r],grid.c+c-a.origins[r][c])}
                 switch mode{
                 case 1:
                     if clip==nil && v.raw.hasPrefix("="){throw Failure("外部公式没有可用的计算结果，请先复制计算后的数值。")}
