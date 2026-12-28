@@ -62,14 +62,17 @@ extension Editor{
             change(b,index)
         }catch{_=alert(error.localizedDescription)}
     }
-    func paintStyle(){
+    func paintStyle(_ persistent:Bool=false){
+        repeatBrush=persistent && brush==nil
         brush=brush==nil ? (sheet.cells[grid.key] ?? Cell()):nil
         brushButton?.bezelColor=brush==nil ? nil:green
-        if brush != nil{status.stringValue="格式刷已开启 · 拖选目标区域，Esc 取消"}else{info()}
+        if brush != nil{status.stringValue=repeatBrush ? "连续格式刷 · Esc 退出":"格式刷已开启 · 拖选目标区域，Esc 取消"}else{info()}
     }
     func finishPaint(){
         guard let source=brush else{return}
-        paintStyle();apply{$0.styled(like:source)}
+        if !repeatBrush{paintStyle()}
+        apply{$0.styled(like:source)}
+        if repeatBrush{status.stringValue="连续格式刷 · Esc 退出"}
     }
     func note(){
         let a=NSAlert(),scroll=NSScrollView(frame:NSRect(x:0,y:0,width:340,height:140))
@@ -91,13 +94,13 @@ extension Editor{
         for (key,cell) in sheet.cells{
             guard let (r,c)=pos(key),range.contains(rows ? r:c),!l.merges.contains(where:{$0.contains(r,c)}) else{continue}
             let size=CGFloat(cell.size ?? 12)
-            var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
-            if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}
-            let text=cell.formatted(calc.display(key)) as NSString
-            let width=rows && cell.wrap==true ? CGFloat((l.widths[c] ?? 120)-10):100000
+            let font=cell.gridFont(size)
+            let text=cell.formatted(calc.display(key))
+            let width=rows && cell.multiline(text) ? CGFloat((l.widths[c] ?? 120)-10):100000
             let p=NSMutableParagraphStyle();p.lineBreakMode = .byCharWrapping
-            let box=text.boundingRect(with:NSSize(width:width,height:10000),options:[.usesLineFragmentOrigin,.usesFontLeading],attributes:[.font:font,.paragraphStyle:p])
-            let i=rows ? r:c,n=rows ? min(400,Int(ceil(box.height))+10):min(700,Int(ceil(box.width))+20)
+            let rich=cell.attributed(text,font,.labelColor,p)
+            let box=rich.boundingRect(with:NSSize(width:max(1,width),height:10000),options:[.usesLineFragmentOrigin,.usesFontLeading])
+            let i=rows ? r:c,n=rows ? min(400,Int(ceil(box.height))+10):min(700,Int(ceil(box.width+CGFloat(cell.indent ?? 0)*size))+20)
             sizes[i]=max(sizes[i] ?? (rows ? 24:38),n)
         }
         for i in range{if rows{l.heights[i]=sizes[i]}else{l.widths[i]=sizes[i]}}

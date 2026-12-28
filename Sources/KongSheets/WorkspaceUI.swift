@@ -64,7 +64,7 @@ extension Editor{
     }
     func arrangeTools(){
         let hidden=Set(defaults.stringArray(forKey:"overflowTools") ?? [])
-        let symbols=["首页":"house","保存":"square.and.arrow.down","打印":"printer","批注":"text.bubble","查找":"magnifyingglass","格式刷":"paintbrush","数据":"tablecells","分析":"chart.xyaxis.line","图表":"chart.bar","排版":"textformat","文件":"folder","粘贴":"doc.on.clipboard","冻结":"snowflake","填充":"arrow.down.square","合并":"rectangle.split.3x1"]
+        let symbols=["字体":"textformat","字号":"textformat.size","字色":"textformat.alt","底色":"paintpalette","格式":"slider.horizontal.3","行列":"tablecells","首页":"house","保存":"square.and.arrow.down","打印":"printer","批注":"text.bubble","查找":"magnifyingglass","格式刷":"paintbrush","数据":"tablecells","分析":"chart.xyaxis.line","图表":"chart.bar","排版":"textformat","文件":"folder","粘贴":"doc.on.clipboard","冻结":"snowflake","填充":"arrow.down.square","合并":"rectangle.split.3x1"]
         for (i,row) in toolRows.enumerated(){
             let menu=NSMenu()
             var room=window.contentLayoutRect.width-132,shown=[NSView]()
@@ -72,9 +72,15 @@ extension Editor{
                 let name=toolName(v)
                 if let p=v as? Choices,let symbol=symbols[name]{
                     p.item(at:0)?.image=NSImage(systemSymbolName:symbol,accessibilityDescription:name)
-                    p.contentTintColor=["分析","图表","数据"].contains(name) ? .systemBlue:green
+                    if ["分析","图表","数据"].contains(name){p.contentTintColor = .systemBlue}
+                    else if ["字色","底色","格式"].contains(name){p.contentTintColor = .systemOrange}
+                    else{p.contentTintColor=green}
                 }
                 if let b=v as? Button{
+                    if b.title=="单元格"{
+                        b.image=NSImage(systemSymbolName:"square.grid.2x2",accessibilityDescription:"单元格格式")
+                        b.toolTip="设置单元格格式 ⌘1";b.imagePosition = .imageLeading;b.contentTintColor=green
+                    }
                     if ["批注","格式刷"].contains(name){b.contentTintColor = .systemOrange}
                     if ["打印","查找"].contains(name){b.contentTintColor = .systemBlue}
                 }

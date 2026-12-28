@@ -16,7 +16,7 @@ public extension Cell{
         cell.raw=s as String;return cell
     }
     func styled(like source:Cell)->Cell{
-        var v=source;v.raw=raw;v.runs=runs;v.link=link;v.note=note;return v
+        var v=source;v.raw=raw;v.runs=runs;v.link=link;v.note=note;v.unlocked=unlocked;return v
     }
 }
 public extension Sheet{

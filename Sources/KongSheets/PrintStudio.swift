@@ -64,8 +64,12 @@ final class PrintStudio:NSObject,NSWindowDelegate {
         let holder=NSView();panel.contentView=holder
         preview.autoScales=true;preview.displayMode = .singlePageContinuous;preview.displaysPageBreaks=true
         pages.target=self;pages.action=#selector(goToPage)
-        pages.widthAnchor.constraint(equalToConstant:265).isActive=true
-        let nav=stack([pages,btn("上一页"){$0.preview.goToPreviousPage(nil)},btn("下一页"){$0.preview.goToNextPage(nil)}])
+        pages.widthAnchor.constraint(equalToConstant:190).isActive=true
+        let nav=stack([pages,btn("上一页"){$0.preview.goToPreviousPage(nil)},btn("下一页"){$0.preview.goToNextPage(nil)},btn("单双页") { studio in
+            let view=studio.preview
+            view.displayMode=view.displayMode == .twoUpContinuous ? .singlePageContinuous:.twoUpContinuous
+            view.displaysAsBook=false;view.autoScales=true
+        }])
         for v in [sidebar,preview,nav,status] as [NSView]{holder.addSubview(v);v.translatesAutoresizingMaskIntoConstraints=false}
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo:holder.topAnchor,constant:18),sidebar.leadingAnchor.constraint(equalTo:holder.leadingAnchor,constant:16),
@@ -163,7 +167,7 @@ final class PrintStudio:NSObject,NSWindowDelegate {
         op.run()
     }
 }
-private extension NSBox{
+extension NSBox{
     static func separator()->NSBox{let b=NSBox();b.boxType = .separator;b.widthAnchor.constraint(equalToConstant:280).isActive=true;return b}
 }
 private extension NSRect{

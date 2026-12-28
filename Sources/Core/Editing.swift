@@ -93,3 +93,28 @@ extension Sheet {
         return cells.keys.filter{cells[$0]!.raw.localizedCaseInsensitiveContains(query)}.sorted{pos($0)! < pos($1)!}
     }
 }
+
+extension Sheet{
+    public mutating func mergeAligned(_ area:Span,mode:Int)throws{
+        if mode==0{try merge(area);return}
+        guard mode==2 || mode==3 || mode==4 else{throw Failure("无效的合并方式。")}
+        guard (mode==3 ? area.right>area.left:mode==4 ? area.bottom>area.top:area.left != area.right || area.top != area.bottom) else{throw Failure("请扩大选区后合并。")}
+        guard !geometry.merges.contains(where:{$0.overlaps(area)}) else{throw Failure("请先拆分原合并区域。")}
+        for (k,v) in cells where !v.raw.isEmpty || v.note != nil || v.link != nil{
+            guard let (r,c)=pos(k),area.contains(r,c) else{continue}
+            let anchor=(mode==3 || r==area.top) && (mode==4 || c==area.left)
+            if !anchor{throw Failure(k+" 含有数据、批注或链接，请先移走再合并。")}
+        }
+        let rows=area.top...(mode==3 ? area.bottom:area.top)
+        let cols=area.left...(mode==4 ? area.right:area.left)
+        guard rows.count*cols.count<=2000 else{throw Failure("一次最多生成 2,000 个合并区域。")}
+        var layout=geometry
+        for r in rows{for c in cols{
+            let m=Span(r,c,mode==3 ? r:area.bottom,mode==4 ? c:area.right)
+            layout.merges.append(m)
+            var cell=cells[m.first] ?? Cell()
+            cell.alignment="center";cell.vertical="center";set(m.first,cell)
+        }}
+        geometry=layout
+    }
+}

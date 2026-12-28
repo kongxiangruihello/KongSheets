@@ -16,6 +16,15 @@ extension Editor{
             guard let event=NSEvent.mouseEvent(with:type,location:grid.convert(point,to:nil),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else{throw Failure("mouse event")}
             return event
         }
+        let frame=grid.box(grid.area),drop=grid.box(Span(2,3,2,3))
+        let end=NSPoint(x:drop.midX,y:drop.midY)
+        grid.mouseDown(with:try mouse(.leftMouseDown,NSPoint(x:frame.minX+2,y:frame.midY)))
+        grid.mouseDragged(with:try mouse(.leftMouseDragged,end))
+        grid.mouseUp(with:try mouse(.leftMouseUp,end))
+        guard grid.area==Span(2,3,2,4),sheet.cells["A1"]==nil,calc.display("E3")=="41" else{throw Failure("mouse range move")}
+        undo.undo()
+        guard sheet.cells["D3"]==nil,calc.display("B1")=="41" else{throw Failure("undo range move")}
+        grid.select(0,0);grid.select(0,1,true)
         let handle=grid.handle,destination=grid.box(Span(3,1,3,1))
         let finish=NSPoint(x:destination.midX,y:destination.midY)
         grid.mouseDown(with:try mouse(.leftMouseDown,NSPoint(x:handle.midX,y:handle.midY)))
@@ -36,6 +45,15 @@ extension Editor{
         guard sheet.cells["C4"]==Cell("=B4+1",1) else{throw Failure("formulas only")}
         paintStyle();grid.select(0,0);finishPaint()
         guard sheet.cells["A1"]==Cell("40",1) else{throw Failure("style brush")}
+        paintStyle(true)
+        grid.select(1,4);finishPaint();grid.select(2,4);finishPaint()
+        guard brush != nil,sheet.cells["E2"]?.style==1,sheet.cells["E3"]?.style==1 else{throw Failure("repeat painter")}
+        paintStyle()
+        togglePages()
+        guard !grid.sheetPages.isEmpty else{throw Failure("missing page overlay")}
+        togglePages()
+        guard grid.sheetPages.isEmpty else{throw Failure("page mode off")}
+        print("Grid checks passed: mouse move, undo, persistent painter and page layout")
         fit(false,0...1);fit(true,0...1)
         guard sheet.geometry.widths[1] != nil,sheet.geometry.heights[1] != nil else{throw Failure("auto size")}
         findScope.selectItem(at:1);query.stringValue="期末";find(1)

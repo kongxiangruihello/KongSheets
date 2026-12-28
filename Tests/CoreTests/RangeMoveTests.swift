@@ -1,6 +1,18 @@
 import XCTest
 @testable import Core
 final class RangeMoveTests:XCTestCase{
+    func testAlignedMerge()throws{
+        var s=Sheet("汇总")
+        s.set("A1",Cell("甲"));s.set("A2",Cell("乙"));s.set("C2",Cell("保留"))
+        let area=Span(0,0,1,2)
+        XCTAssertThrowsError(try s.mergeAligned(area,mode:3))
+        XCTAssertTrue(s.geometry.merges.isEmpty)
+        s.set("C2",Cell());try s.mergeAligned(area,mode:3)
+        XCTAssertEqual(s.geometry.merges,[Span(0,0,0,2),Span(1,0,1,2)])
+        XCTAssertEqual(s.cells["A2"]?.vertical,"center")
+        try s.mergeAligned(Span(0,3,2,4),mode:4)
+        XCTAssertEqual(s.geometry.merges.count,4)
+    }
     func testReferences()throws{
         var b=Book()
         b.sheets[0].name="甲 班"

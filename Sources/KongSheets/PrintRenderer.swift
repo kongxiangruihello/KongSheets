@@ -124,7 +124,16 @@ enum PrintRenderer{
                 para.alignment=cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(raw) != nil) ? .right:.left
                 para.lineBreakMode=cell.multiline(raw) ? .byCharWrapping:.byTruncatingTail
                 let value=cell.attributed(cell.formatted(raw),font,tint(cell.ink) ?? NSColor.black,para)
-                let top=cell.multiline(raw) ? 1:max(0,(h-size*1.35)/2)
+                let limit=NSSize(width:max(1,w-6-inset),height:CGFloat.greatestFiniteMagnitude)
+                let measured=ceil(value.boundingRect(with:limit,options:[.usesLineFragmentOrigin,.usesFontLeading]).height)
+                let gap=max(0,h-measured-1)
+                let top:CGFloat
+                switch cell.vertical{
+                case "top":top=0
+                case "center":top=gap/2
+                case "bottom":top=gap
+                default:top=cell.multiline(raw) ? 1:gap/2
+                }
                 value.draw(in:NSRect(x:x+3+inset,y:y+top,width:w-6-inset,height:h-top))
             }
             y+=rowHeight[i]

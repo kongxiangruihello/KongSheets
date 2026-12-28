@@ -41,7 +41,9 @@ extension Editor {
         let fillMenu=menu("底色",["无","青玉","浅蓝","杏黄","浅红","淡紫","松绿"]){e,i in
             e.style{v in v.style &= 3;v.fill=fill[i];if i==1{v.style |= 4;v.fill=nil}}
         }
-        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关","下划线","删除线","顶端对齐","垂直居中","底端对齐"]){e,i in
+        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关","下划线","删除线","顶端对齐","垂直居中","底端对齐","设置单元格格式…","连续格式刷"]){e,i in
+            if i==16{e.formatPanel();return}
+            if i==17{e.paintStyle(true);return}
             e.style{v in
                 switch i{
                 case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i];v.formatCode=nil
@@ -56,9 +58,12 @@ extension Editor {
                 }
             }
         }
-        let merge=menu("合并",["合并所选区域","拆分所选区域"]){e,i in
+        let merge=menu("合并",["合并所选区域","拆分所选区域","合并后居中","逐行合并并居中","逐列合并并居中"]){e,i in
             let area=e.grid.area
-            e.modify{s in if i==0{try s.merge(area)}else{s.geometry.merges.removeAll{$0.overlaps(area)}}}
+            e.modify{s in
+                if i==1{s.geometry.merges.removeAll{$0.overlaps(area)};return}
+                try s.mergeAligned(area,mode:i)
+            }
             e.grid.select(area.top,area.left)
         }
         let fillTool=menu("填充",["向下填充","向右填充","向下生成等差序列","向右生成等差序列"]){e,i in
@@ -72,8 +77,8 @@ extension Editor {
             else if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
             else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}
         }
-        let bar=stack([fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
-        for case let b as Button in bar.arrangedSubviews{
+        let bar=stack([Button("单元格"){[weak self] in self?.formatPanel()},fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
+        for case let b as Button in bar.arrangedSubviews where b.title=="B" || b.title=="I"{
             b.toolTip=b.title=="B" ? "粗体 ⌘B":"斜体 ⌘I"
             b.font=b.title=="B" ? .boldSystemFont(ofSize:13):NSFontManager.shared.convert(.systemFont(ofSize:13),toHaveTrait:.italicFontMask)
         }

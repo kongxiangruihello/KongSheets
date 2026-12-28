@@ -28,6 +28,7 @@ func display(_ view:NSView,in window:NSWindow){
 final class Editor:NSObject,NSTextFieldDelegate {
     var pictureViews=[PictureView]()
     var brush:Cell?
+    var repeatBrush=false,pageMode=false
     weak var brushButton:Button?
     let findScope=NSPopUpButton()
     let state=TableViewState()
@@ -75,7 +76,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         let paste=Choices("粘贴",["全部","仅数值","仅公式","仅格式"]){[weak self] i in
             guard let e=self else{return};e.window.makeFirstResponder(e.grid);e.commit();e.pasteCells(i)
         }
-        let paint=btn("格式刷"){$0.paintStyle()};brushButton=paint
+        let paint=btn("格式刷"){$0.paintStyle(NSApp.currentEvent?.modifierFlags.contains(.option)==true)};brushButton=paint
         let top=stack([brand,btn("首页"){_ in app.home()},files,btn("保存"){e in _=e.save()},btn("打印"){$0.openPrint()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},paste,paint,btn("批注"){$0.note()},btn("查找"){$0.toggleFind()},dataMenu(),analysisMenu(),plotMenu()])
         top.spacing=5
         for v in top.arrangedSubviews{if let b=v as? Button{b.font = .systemFont(ofSize:12)}}
@@ -87,6 +88,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
                 b.contentTintColor=green
             }
         }
+        paint.toolTip="格式刷 · 按住 ⌥ 点击可连续使用，Esc 退出"
         let bar=tools();bar.addArrangedSubview(layoutMenu())
         for row in [top,bar]{
             row.wantsLayer=true;row.layer?.cornerRadius=8
@@ -117,6 +119,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         else{calc=Calculator(book,index)}
         updateFilter();grid.resizeGrid(changed);grid.needsDisplay=true
         if sheet.geometry.hiddenRows.contains(grid.r) || sheet.geometry.hiddenCols.contains(grid.c){grid.select(grid.r,grid.c)}
+        if pageMode{updatePages()}
         info();syncPlots();syncPictures()
         if changed != nil{return}
         tabs.removeAllItems();tabs.addItems(withTitles:book.sheets.map{$0.name});tabs.selectItem(at:index)

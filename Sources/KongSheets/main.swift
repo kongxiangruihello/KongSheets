@@ -21,8 +21,8 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("回退至 1.0.1…","rollback",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
         menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("全部保存","saveAll","s"),("历史版本…","history",""),("关闭标签页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
-        menu("单元格",[("仅粘贴数值","pasteValues","v"),("仅粘贴格式","pasteFormats","v"),("向下填充","fillDown","d"),("向右填充","fillRight","r"),("粗体","boldCell","b"),("斜体","italicCell","i"),("编辑批注","editNote","m")])
-        menu("视图",[("上一个工作簿","priorDocument","["),("下一个工作簿","nextDocument","]"),("沉浸式编辑","focusMode","f"),("自定义工具栏…","customTools",""),("放大","zoomIn","="),("缩小","zoomOut","-"),("实际大小","zoomReset","0"),("跟随系统","theme",""),("浅色模式","theme",""),("深色模式","theme","")])
+        menu("单元格",[("设置单元格格式…","formatCells","1"),("连续格式刷","repeatPainter",""),("仅粘贴数值","pasteValues","v"),("仅粘贴格式","pasteFormats","v"),("向下填充","fillDown","d"),("向右填充","fillRight","r"),("粗体","boldCell","b"),("斜体","italicCell","i"),("编辑批注","editNote","m")])
+        menu("视图",[("显示或隐藏分页线","pageLayout",""),("上一个工作簿","priorDocument","["),("下一个工作簿","nextDocument","]"),("沉浸式编辑","focusMode","f"),("自定义工具栏…","customTools",""),("放大","zoomIn","="),("缩小","zoomOut","-"),("实际大小","zoomReset","0"),("跟随系统","theme",""),("浅色模式","theme",""),("深色模式","theme","")])
         for (i,item) in (main.items.last?.submenu?.items.suffix(3) ?? []).enumerated(){item.tag=i}
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){

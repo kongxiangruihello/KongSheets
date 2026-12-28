@@ -48,6 +48,14 @@ final class Grid:NSView {
     private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
     private var seed:Span?,extensionArea:Span?
     private var painting=false
+    private var moving:(source:Span,row:Int,column:Int,copy:Bool)?
+    var sheetPages=[Span]()
+    private var canMove:Bool{
+        extra.isEmpty && filteredRows.isEmpty && model.hiddenCols.isEmpty &&
+        !model.merges.contains(where:{$0.overlaps(area)}) &&
+        (area.top>=model.fixedRows || area.bottom<model.fixedRows) &&
+        (area.left>=model.fixedCols || area.right<model.fixedCols)
+    }
     var handle:NSRect{
         let b=box(span(area.bottom,area.right))
         return NSRect(x:b.maxX-5,y:b.maxY-5,width:9,height:9)
@@ -149,13 +157,22 @@ final class Grid:NSView {
             let text=cell.formatted(value)
             var content=b.divided(atDistance:min(inset,b.width),from:.minXEdge).remainder.insetBy(dx:5,dy:2)
             guard content.width>0,content.height>0 else{return}
-            if !cell.multiline(value){
-                let gap=max(0,content.height-size*1.4)
-                content.origin.y+=cell.vertical=="top" ? 0:cell.vertical=="bottom" ? gap:gap/2
-                content.size.height-=gap
-            }
             if let indent=cell.indent{p.firstLineHeadIndent=CGFloat(indent)*size}
-            cell.attributed(text,font,color,p).draw(in:content)
+            let rich=cell.attributed(text,font,color,p)
+            let height:CGFloat
+            if cell.multiline(value){
+                height=ceil(rich.boundingRect(with:NSSize(width:content.width,height:CGFloat.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading]).height)+1
+            }else{height=ceil(size*1.4)}
+            let gap=max(0,content.height-height)
+            let offset:CGFloat
+            switch cell.vertical{
+            case "top":offset=0
+            case "bottom":offset=gap
+            case "center":offset=gap/2
+            default:offset=cell.multiline(value) ? 0:gap/2
+            }
+            content.origin.y+=offset;content.size.height-=offset
+            rich.draw(in:content)
         }
         var drawn=Set<String>()
         for row in rr{for column in cc{
@@ -185,6 +202,21 @@ final class Grid:NSView {
             }
             if m.contains(r,c){green.setStroke();let outline=NSBezierPath(rect:b.insetBy(dx:1,dy:1));outline.lineWidth=2;outline.stroke()}
         }}
+        for (n,page) in sheetPages.enumerated(){
+            let rect=box(page).insetBy(dx:1,dy:1)
+            guard rect.intersects(view) else{continue}
+            let frame=NSBezierPath(rect:rect)
+            frame.lineWidth=2;NSColor.systemBlue.setStroke();frame.stroke()
+            let title=("第 "+String(n+1)+" 页") as NSString
+            let attributes:[NSAttributedString.Key:Any]=[.font:NSFont.systemFont(ofSize:24,weight:.bold),.foregroundColor:NSColor.systemBlue.withAlphaComponent(0.26)]
+            let visible=rect.intersection(view),size=title.size(withAttributes:attributes)
+            if visible.width>size.width && visible.height>size.height{
+                title.draw(at:NSPoint(x:visible.midX-size.width/2,y:visible.midY-size.height/2),withAttributes:attributes)
+            }
+        }
+        if canMove{
+            green.setStroke();let border=NSBezierPath(rect:box(area).insetBy(dx:1,dy:1));border.lineWidth=2;border.stroke()
+        }
         if let a=extensionArea{
             let path=NSBezierPath(rect:box(a));green.withAlphaComponent(0.1).setFill();path.fill();green.setStroke();path.lineWidth=2;path.stroke()
         }
@@ -220,6 +252,11 @@ final class Grid:NSView {
         }
         if owner.brush != nil{painting=true;select(row,column);return}
         if extra.isEmpty,handle.contains(p),filteredRows.isEmpty,model.hiddenCols.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){seed=area;return}
+        let region=box(area)
+        if canMove,e.clickCount==1,!e.modifierFlags.contains(.shift),!e.modifierFlags.contains(.command),
+           region.contains(p),!region.insetBy(dx:4,dy:4).contains(p){
+            moving=(area,row-area.top,column-area.left,e.modifierFlags.contains(.option));return
+        }
         let rect=box(span(row,column))
         if p.x>=rect.maxX-10,p.y<=rect.minY+10,owner.sheet.cells[span(row,column).first]?.note != nil{
             select(row,column);owner.note();return
@@ -239,6 +276,15 @@ final class Grid:NSView {
         if owner.assistant.picking != nil{
             let (a,b)=point(p);owner.movePick(a,b);return
         }
+        if let move=moving{
+            _=autoscroll(with:e)
+            let (a,b)=point(convert(e.locationInWindow,from:nil))
+            let row=a-move.row,column=b-move.column
+            let dest=Span(row,column,row+move.source.bottom-move.source.top,column+move.source.right-move.source.left)
+            extensionArea=row>=0 && column>=0 && dest.bottom<100000 && dest.right<256 ? dest:nil
+            owner.status.stringValue=(move.copy ? "复制到 ":"移动到 ")+(extensionArea?.ref ?? "超出范围")+"   ·   Esc 取消"
+            needsDisplay=true;return
+        }
         if let source=seed{
             _=autoscroll(with:e)
             let (a,b)=point(p)
@@ -257,6 +303,21 @@ final class Grid:NSView {
     }
     override func mouseUp(with e:NSEvent){
         owner.assistant.picking=nil
+        if let move=moving{
+            let dest=extensionArea
+            moving=nil;extensionArea=nil;needsDisplay=true;owner.info()
+            guard let target=dest,target != move.source else{return}
+            let occupied=owner.sheet.cells.keys.contains{key in
+                guard let (row,column)=pos(key) else{return false}
+                return target.contains(row,column) && (move.copy || !move.source.contains(row,column))
+            }
+            if occupied && alert("替换 "+target.ref+" 的原内容？","目标区域已有数据或格式。可使用撤销恢复。",["取消","替换"]) != 1{return}
+            do{
+                let next=try owner.book.moving(move.source,in:owner.index,to:target,copy:move.copy)
+                owner.change(next,owner.index);select(target.top,target.left);select(target.bottom,target.right,true)
+            }catch{_=alert("操作未完成",error.localizedDescription)}
+            return
+        }
         if painting{painting=false;owner.finishPaint();return}
         if let source=seed{
             let a=extensionArea;seed=nil;extensionArea=nil;needsDisplay=true
@@ -268,7 +329,7 @@ final class Grid:NSView {
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
         switch e.keyCode {
-        case 53:if app.focus{app.focusMode(nil)};extra=[];seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
+        case 53:moving=nil;owner.info();if app.focus{app.focusMode(nil)};extra=[];seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
         case 123:select(y,x-1,ext)
         case 124:select(y,ext ? x+1:span(r,c).right+1,ext)
         case 125:select(ext ? y+1:span(r,c).bottom+1,x,ext)
@@ -311,6 +372,8 @@ final class Grid:NSView {
             item("隐藏"+name){$0.layoutAction(row ? 8:9)}
             item("显示全部行列"){$0.layoutAction(10)}
         }else{
+            item("设置单元格格式…"){$0.formatPanel()}
+            item("连续格式刷"){$0.paintStyle(true)}
             item("剪切"){$0.grid.cut(nil)};item("复制"){_=$0.copyCells()};item("粘贴"){$0.pasteCells()}
             item("仅粘贴数值"){$0.pasteCells(1)};item("仅粘贴格式"){$0.pasteCells(3)}
             m.addItem(.separator())
