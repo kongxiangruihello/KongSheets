@@ -6,20 +6,30 @@ final class Welcome:NSView {
     override var intrinsicContentSize:NSSize{NSSize(width:760,height:166)}
     override func draw(_ dirtyRect:NSRect){
         let shape=NSBezierPath(roundedRect:bounds,xRadius:18,yRadius:18)
-        NSGradient(starting:tint("123E35")!,ending:tint("267D63")!)!.draw(in:shape,angle:0)
+        NSGradient(starting:tint("112F32")!,ending:tint("206758")!)!.draw(in:shape,angle:0)
         func line(_ text:String,_ font:NSFont,_ x:CGFloat,_ y:CGFloat,_ alpha:CGFloat){
             (text as NSString).draw(at:NSPoint(x:x,y:y),withAttributes:[.font:font,.foregroundColor:NSColor.white.withAlphaComponent(alpha)])
         }
-        line("K O N G O F F I C E     /     08",.systemFont(ofSize:11,weight:.medium),30,23,0.75)
+        line("K O N G O F F I C E     /     09",.systemFont(ofSize:11,weight:.medium),30,23,0.75)
         line("KongSheets",NSFont(name:"Georgia-Bold",size:41) ?? .boldSystemFont(ofSize:41),28,49,1)
-        line("电子表格     ·     教学、研究与日常记录",.systemFont(ofSize:14),30,115,0.91)
-        for i in 0..<8 {
-            for j in 0..<5 {
-                let active=j>=[3,2,4,1,3,2,0,1][i]
-                NSColor.white.withAlphaComponent(active ? CGFloat(0.22+0.05*Double(j)):0.065).setFill()
-                NSBezierPath(roundedRect:NSRect(x:CGFloat(465+i*34),y:CGFloat(25+j*24),width:30,height:20),xRadius:3,yRadius:3).fill()
-            }
+        line("教学记录     /     研究数据     /     统计分析",.systemFont(ofSize:14),30,115,0.91)
+        let gold=tint("E4C78D")!
+        gold.setFill();NSRect(x:31,y:104,width:42,height:2).fill()
+        for i in 0...5{
+            NSColor.white.withAlphaComponent(0.13).setFill()
+            NSRect(x:410,y:30+i*21,width:320,height:1).fill()
         }
+        let values=[35,61,47,74,85,60,76,99,83,104]
+        let path=NSBezierPath()
+        for (i,n) in values.enumerated(){
+            let px=CGFloat(424+i*32),py=CGFloat(140-n)
+            NSColor.white.withAlphaComponent(0.14).setFill()
+            NSBezierPath(roundedRect:NSRect(x:px-9,y:py,width:18,height:135-py),xRadius:3,yRadius:3).fill()
+            let pt=NSPoint(x:px,y:py-5)
+            if i==0{path.move(to:pt)}else{path.line(to:pt)}
+            gold.setFill();NSBezierPath(ovalIn:NSRect(x:px-3,y:py-8,width:6,height:6)).fill()
+        }
+        gold.setStroke();path.lineWidth=1.5;path.stroke()
     }
 }
 final class LibraryPage:NSView{override var isFlipped:Bool{true}}

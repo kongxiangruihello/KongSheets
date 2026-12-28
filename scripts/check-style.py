@@ -1,0 +1,22 @@
+from pathlib import Path
+import os
+from openpyxl import load_workbook
+from zipfile import ZipFile
+base=Path(os.environ['RUNNER_TEMP'])/'KongSheets-smoke'
+file=base/'roundtrip-style.xlsx'
+w=load_workbook(file, rich_text=True)
+s=w.active
+assert s.freeze_panes=='C3' and s.row_dimensions[3].hidden and s.column_dimensions['D'].hidden
+assert w['备份'].sheet_state=='hidden'
+assert s['A2'].hyperlink.target=='https://example.org/?a=1&b=2'
+assert s['A3'].hyperlink.target=='file:///Users/example/notes.pdf'
+assert s['B2'].number_format=='¥#,##0.00'
+assert s['B2'].border.bottom.style=='double'
+assert s['B2'].border.bottom.color.rgb=='FF176856'
+assert str(s['F2'].value)=='重点文献' and s['F2'].value[0].font.b
+assert s['F2'].value[0].font.color.rgb=='FFAB382C'
+assert s['A1'].comment.text=='核对'
+assert len(s._images)==len(s._charts)==1
+with ZipFile(file) as z:
+    assert z.read('xl/media/photo1_0.png')==(base/'plot0.png').read_bytes()
+print('External workbook round trip verified: panes, visibility, links, custom number, edge, rich text, chart, note and image bytes')

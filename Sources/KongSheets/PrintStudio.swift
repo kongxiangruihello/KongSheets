@@ -11,7 +11,7 @@ final class PrintStudio:NSObject,NSWindowDelegate {
     let area=NSTextField(),head=NSTextField(),foot=NSTextField(),rows=NSTextField(),columns=NSTextField()
     let repeatRow=NSButton(checkboxWithTitle:"每页重复区域首行",target:nil,action:nil)
     let lines=NSButton(checkboxWithTitle:"打印网格线",target:nil,action:nil)
-    let charts=NSButton(checkboxWithTitle:"图表单独排页",target:nil,action:nil)
+    let charts=NSButton(checkboxWithTitle:"图表与图片单独排页",target:nil,action:nil)
     let all=NSButton(checkboxWithTitle:"整本采用此页设置（保留各表区域与分页）",target:nil,action:nil)
     let status=label("",12),pages=NSPopUpButton()
     var result:PrintResult?
@@ -55,7 +55,7 @@ final class PrintStudio:NSObject,NSWindowDelegate {
             stack([label("页眉"),head]),stack([label("页脚"),foot]),label("&A 表名     &P 页码     &N 总页数",11),
             label("手动分页 · 在指定行或列后分页"),stack([label("行号"),rows]),stack([label("列名"),columns]),
             label("一页宽忽略列分页，整表一页忽略手动分页。",11),
-            label("含筛选隐藏行。导出前请核对预览。",11),
+            label("含筛选行与图表数据。指定区域时不含图片。",11),
             stack([btn("刷新预览"){_=$0.update()},apply]),
             stack([save,btn("打印…"){$0.printNow()},btn("关闭"){$0.panel.performClose(nil)}])
         ]

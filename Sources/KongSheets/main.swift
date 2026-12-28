@@ -92,6 +92,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 try e.testPrinting()
                 try e.testEditing()
                 try e.testAnalysis()
+                try e.testFidelity()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
@@ -136,12 +137,17 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             })
         }
         for (key,name) in [("fav","收藏"),("recent","最近打开")] {
-            let header=label(name,17);header.textColor=green;body.addArrangedSubview(header)
+            let header=label(name,18);header.textColor=green
+            let count=label(String(list(key).count),12);count.textColor = .secondaryLabelColor
+            let rule=NSBox();rule.boxType = .separator;rule.widthAnchor.constraint(equalToConstant:625).isActive=true
+            body.addArrangedSubview(stack([header,count,rule]))
             let paths=list(key)
-            if paths.isEmpty{body.addArrangedSubview(label(key=="fav" ? "点击文档旁的星标，方便下次打开。":"打开 XLSX 或 CSV 后，文档会出现在这里。",13))}
+            if paths.isEmpty{body.addArrangedSubview(label(key=="fav" ? "点击最近文档旁的星标，即可将它加入收藏。":"打开 XLSX 或 CSV 后，文档会出现在这里。",13))}
             for path in paths.prefix(5){
                 let u=URL(fileURLWithPath:path)
-                let link=Button(u.lastPathComponent){self.open(u)};link.toolTip=path
+                let link=Button(u.lastPathComponent){self.open(u)};link.toolTip=path;link.isBordered=false;link.font = .systemFont(ofSize:14,weight:.medium)
+                link.alignment = .left;link.lineBreakMode = .byTruncatingMiddle
+                link.widthAnchor.constraint(equalToConstant:345).isActive=true
                 body.addArrangedSubview(stack([Button(list("fav").contains(path) ? "★":"☆"){self.favorite(u)},link,label(String(u.deletingLastPathComponent().path.suffix(46)),11)]))
             }
         }
@@ -164,8 +170,8 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if p.runModal() == .OK,let u=p.url{open(u)}
     }
     func open(_ u:URL){
-        do{let b=try Book.read(u)
-            if alert("以副本编辑", "原件将保留。可导入基础格式、合并区域和行列尺寸。本应用生成的图表可继续编辑。其他软件创建的图表、复杂样式及隐藏状态可能无法保留。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
+        do{let b=try workbookTask("正在读取工作簿和格式…"){try Book.read(u)}
+            if alert("以副本编辑", "原件将保留。可在「排版 → 兼容性检查」查看可能简化的内容。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
         }catch{_=alert("无法打开",error.localizedDescription)}
     }
     func application(_ sender:NSApplication,open urls:[URL]){if let u=urls.first{open(u)}}

@@ -79,3 +79,27 @@ assert {rule.type for span in cf for rule in cf[span]}=={'colorScale','dataBar',
 assert analysis['直方图']._charts[0].gapWidth==0
 assert analysis['成绩分析']['B11'].value==0.75
 print('Analytics XLSX verified independently: pivot totals, XLOOKUP, indicators, histogram and pass rate')
+
+# A third-party workbook with two independent relationships on the same sheet.
+from openpyxl.drawing.image import Image as WorkbookImage
+from openpyxl.styles import Border, Side
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
+from openpyxl.comments import Comment
+ext=load_workbook(base / 'external.xlsx')
+sheet=ext.active
+sheet.freeze_panes='C3'
+sheet.row_dimensions[3].hidden=True
+sheet.column_dimensions['D'].hidden=True
+sheet['B2'].number_format='¥#,##0.00'
+sheet['B2'].border=Border(bottom=Side(style='double',color='FF176856'))
+sheet['A1'].comment=Comment("核对", "测试")
+sheet['A2'].hyperlink='https://example.org/?a=1&b=2'
+sheet['A3'].hyperlink='file:///Users/example/notes.pdf'
+sheet['F2']=CellRichText([TextBlock(InlineFont(b=True,color='FFAB382C'),'重点'),'文献'])
+img=WorkbookImage(base / 'plot0.png')
+img.width=210
+img.height=120
+sheet.add_image(img,'F5')
+ext.create_sheet('备份').sheet_state='hidden'
+ext.save(base / 'external-style.xlsx')

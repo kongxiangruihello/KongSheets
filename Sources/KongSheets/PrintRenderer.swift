@@ -10,7 +10,7 @@ struct PrintResult{
 }
 enum PrintRenderer{
     private struct Batch{
-        let index:Int,plan:PagePlan,charts:[Plot]
+        let index:Int,plan:PagePlan,charts:[Plot],pictures:[Picture]
     }
     static func make(_ book:Book,_ indices:[Int],charts:Bool=true)throws->PrintResult{
         var items=[Batch](),total=0,smallest=1.0
@@ -21,8 +21,9 @@ enum PrintRenderer{
                 guard let a=p.area else{return true}
                 return a.contains(plot.source.top,plot.source.left) && a.contains(plot.source.bottom,plot.source.right)
             }:[]
-            items.append(Batch(index:i,plan:plan,charts:plots))
-            total+=plan.pages.count+plots.count
+            let pics=charts && p.area==nil ? (sheet.pictures ?? []):[]
+            items.append(Batch(index:i,plan:plan,charts:plots,pictures:pics))
+            total+=plan.pages.count+plots.count+pics.count
             smallest=min(smallest,plan.scale)
         }
         guard total>0,total<=3000 else{throw Failure("请选择 1 至 3,000 页的打印范围。")}
@@ -34,7 +35,7 @@ enum PrintRenderer{
         for item in items{
             calc.select(item.index)
             let s=book.sheets[item.index],p=item.plan.settings,frame=p.content
-            for page in 0..<(item.plan.pages.count+item.charts.count){
+            for page in 0..<(item.plan.pages.count+item.charts.count+item.pictures.count){
                 try autoreleasepool{
                     var media=CGRect(origin:CGPoint.zero,size:p.size)
                     let bounds=Data(bytes:&media,count:MemoryLayout<CGRect>.size)
@@ -59,6 +60,13 @@ enum PrintRenderer{
                         pages.append(s.name+"  ·  "+address(first,c[0])+":"+address(r.last!,c.last!))
                         cg.scaleBy(x:item.plan.scale,y:item.plan.scale)
                         table(s,block,p,calc)
+                    }else if page>=item.plan.pages.count+item.charts.count{
+                        let i=page-item.plan.pages.count-item.charts.count
+                        guard let image=NSImage(data:item.pictures[i].data),image.size.width>0,image.size.height>0 else{throw Failure("无法读取图片")}
+                        let scale=min(frame.width/image.size.width,frame.height/image.size.height)
+                        let w=image.size.width*scale,h=image.size.height*scale
+                        image.draw(in:NSRect(x:(frame.width-w)/2,y:(frame.height-h)/2,width:w,height:h),from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:nil)
+                        pages.append(s.name+" · 图片 "+String(i+1))
                     }else{
                         let plot=item.charts[page-item.plan.pages.count]
                         pages.append(s.name+"  ·  "+plot.title)

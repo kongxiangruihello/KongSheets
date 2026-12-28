@@ -53,7 +53,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         scroll.hasHorizontalScroller=true;scroll.hasVerticalScroller=true;scroll.documentView=grid
         scroll.contentView.postsBoundsChangedNotifications=true
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
-        let brand=label("KongSheets",18);brand.textColor=green
+        let brand=label("KongSheets",18);brand.textColor=green;brand.font=NSFont(name:"Georgia-Bold",size:17)
         func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.window.makeFirstResponder(e.grid);e.commit();f(e)}}}
         let files=Choices("文件",["打开…","另存为…","导出 CSV…","收藏当前文件"]){[weak self] i in
             guard let e=self else{return}
@@ -91,6 +91,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         tabs.target=self;tabs.action=#selector(changeTab)
         let manage=Choices("工作表",["复制当前工作表","向前移动","向后移动","重命名","删除工作表","清除标签颜色","松绿","靛蓝","朱红","紫藤","秋金"]){[weak self] in self?.sheetCommand($0)}
         tabs.widthAnchor.constraint(lessThanOrEqualToConstant:210).isActive=true
+        status.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium);status.textColor = .secondaryLabelColor
         let foot=stack([tabs,btn("＋"){$0.add()},manage,status])
         let body=stack([top,bar,filterBar(),searchBar(),line,assistant.hint,scroll,foot],true)
         for v in [top,bar,line,assistant.hint,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
@@ -123,10 +124,11 @@ final class Editor:NSObject,NSTextFieldDelegate {
         }
         showStatistics()
         if !g.extra.isEmpty{status.stringValue="已选 "+String(g.blocks.count)+" 个区域 · ⌘C 按选择顺序复制";return}
-        let count=(state.hidden.isEmpty ? g.rows.count:g.rows.filter{!state.hidden.contains($0)}.count)*g.cols.count
+        let hidden=state.hidden.union(sheet.geometry.hiddenRows),hiddenCols=sheet.geometry.hiddenCols
+        let count=(g.rows.count-hidden.filter{g.rows.contains($0)}.count)*(g.cols.count-hiddenCols.filter{g.cols.contains($0)}.count)
         if count>50000{status.stringValue="已选 \(count) 格";return}
         var n=0,sum=0.0
-        for r in g.rows where !state.hidden.contains(r){for c in g.cols{if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
+        for r in g.rows where !hidden.contains(r){for c in g.cols where !hiddenCols.contains(c){if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
         status.stringValue="已选 \(count) 格    数值 \(n)    合计 \(number(sum))    平均 \(n==0 ? "—":number(sum/Double(n)))"
     }
     func change(_ b:Book,_ i:Int,_ changed:String?=nil){
@@ -241,7 +243,8 @@ final class Editor:NSObject,NSTextFieldDelegate {
             u=path
         }
         guard let path=u else{return false}
-        do{try book.write(path);destination=path;window.title=path.deletingPathExtension().lastPathComponent;clean();app.recent(path);return true}
+        let snapshot=book
+        do{try workbookTask("正在保存并回读校验…"){try snapshot.write(path)};destination=path;window.title=path.deletingPathExtension().lastPathComponent;clean();app.recent(path);return true}
         catch{_=alert("保存失败",error.localizedDescription);return false}
     }
     func export(){
