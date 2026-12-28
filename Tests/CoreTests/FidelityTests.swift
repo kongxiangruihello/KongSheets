@@ -44,7 +44,7 @@ extension FidelityTests{
         let value=String(repeating:"行",count:180000)
         let data=Data((key+value+"&amp;lt;"+end).utf8)
         XCTAssertTrue(reader.fastRows(data,0..<data.count))
-        XCTAssertEqual(reader.sheet.cells["A1"]?.raw,value+"&lt;")
+        XCTAssertTrue(reader.sheet.cells["A1"]?.raw == value+"&lt;")
         let foreign=Data((key+value+"&#x41;"+end).utf8)
         XCTAssertFalse(reader.fastRows(foreign,0..<foreign.count))
         let unknown=Data((key+value+end+"<row r='2'><other/></row>").utf8)
