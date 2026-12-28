@@ -121,7 +121,7 @@ private final class Parser {
                     repeat{args.append(try expr())}while eat(",")
                     guard eat(")") else{throw Failure("#VALUE!")}
                 }
-                return .call(name,args)
+                return .call(name=="_XLFN.XLOOKUP" ? "XLOOKUP":name,args)
             }
             if name=="TRUE" || name=="FALSE"{return .value(.flag(name=="TRUE"))}
         }

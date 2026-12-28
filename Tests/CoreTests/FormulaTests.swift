@@ -14,7 +14,7 @@ final class FormulaTests:XCTestCase{
             "LEN(\"孔子\")":"2","LEFT(\"儒学\",1)":"儒","RIGHT(\"思想史\")":"史","MID(\"思想史\",2,1)":"想",
             "UPPER(\"ab\")":"AB","LOWER(\"Ab\")":"ab","TRIM(\" a  b \")":"a b","CONCATENATE(\"a\",\"B\")":"aB","SUBSTITUTE(\"天天\",\"天\",\"年\",2)":"天年",
             "DATE(1970,1,1)":"25569","YEAR(25569)":"1970","MONTH(25569)":"1","DAY(60)":"29",
-            "INDEX(A1:B3,2,2)":"20","MATCH(2,A1:A3,0)":"2","VLOOKUP(3,A1:B3,2,FALSE)":"30","HLOOKUP(10,A1:B3,2,0)":"20",
+            "XLOOKUP(2,A1:A3,B1:B3)":"20","INDEX(A1:B3,2,2)":"20","MATCH(2,A1:A3,0)":"2","VLOOKUP(3,A1:B3,2,FALSE)":"30","HLOOKUP(10,A1:B3,2,0)":"20",
             "ISBLANK(C5)":"TRUE","ISNUMBER(A1)":"TRUE","ISTEXT(A4)":"TRUE"]
         XCTAssertEqual(Set(cases.keys.map{String($0.prefix(while:{$0 != "("}))}),Set(Functions.help.keys))
         var s=Sheet("学期")

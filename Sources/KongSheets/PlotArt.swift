@@ -181,7 +181,7 @@ final class PlotArt {
                 pts.append(pt)
                 if isBar{
                     if horizontal{rect(min(pt.x,base),pt.y-unit*0.43,abs(pt.x-base),unit*0.86,color)}
-                    else{rect(pt.x-unit*0.43,min(pt.y,base),unit*0.86,abs(pt.y-base),color)}
+                    else{let width=plot.histogram==true && k == .column && bars==1 ? step:unit*0.86;rect(pt.x-width/2,min(pt.y,base),width,abs(pt.y-base),color)}
                 }
             }
             if !isBar{

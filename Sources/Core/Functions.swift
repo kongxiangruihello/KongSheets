@@ -12,10 +12,11 @@ public enum Functions {
         "LEN":"文本 · 字符数","LEFT":"文本, [字符数] · 从左取","RIGHT":"文本, [字符数] · 从右取","MID":"文本, 起点, 字符数",
         "UPPER":"文本 · 大写","LOWER":"文本 · 小写","TRIM":"文本 · 整理空格","CONCATENATE":"文本… · 拼接","SUBSTITUTE":"文本, 原文, 新文, [第几次]",
         "DATE":"年, 月, 日 · 日期序号","YEAR":"日期序号 · 年","MONTH":"日期序号 · 月","DAY":"日期序号 · 日",
-        "INDEX":"区域, 行号, [列号]","MATCH":"查找值, 单行或单列, 0 · 精确匹配","VLOOKUP":"查找值, 区域, 列号, FALSE · 精确匹配",
-        "HLOOKUP":"查找值, 区域, 行号, FALSE · 精确匹配","ISBLANK":"单元格 · 是否空白","ISNUMBER":"值 · 是否为数字","ISTEXT":"值 · 是否为文本"
+        "XLOOKUP":"查找值, 查找范围, 返回范围, [未找到], [0 精确 / -1 较小 / 1 较大], [1 正向 / -1 反向]",
+        "INDEX":"区域, 行号, [列号]","MATCH":"查找值, 单行或单列, 0 · 精确匹配","VLOOKUP":"查找值, 区域, 列号, [FALSE 精确 / TRUE 升序近似]",
+        "HLOOKUP":"查找值, 区域, 行号, [FALSE 精确 / TRUE 升序近似]","ISBLANK":"单元格 · 是否空白","ISNUMBER":"值 · 是否为数字","ISTEXT":"值 · 是否为文本"
     ]
-    public static let errors=["#NAME?":"函数名或引用名称无法识别","#VALUE!":"请检查参数、引号和括号","#NUM!":"数值超出范围","#REF!":"引用的工作表或单元格无效","#DIV/0!":"除数为零或没有可平均的数值","#CYCLE!":"出现循环引用，请检查引用链","#N/A":"未找到匹配项","#LIMIT!":"计算范围或嵌套层数超限","#MODE!":"查找仅支持精确匹配，请使用 0 或 FALSE"]
+    public static let errors=["#NAME?":"函数名或引用名称无法识别","#VALUE!":"请检查参数、引号和括号","#NUM!":"数值超出范围","#REF!":"引用的工作表或单元格无效","#DIV/0!":"除数为零或没有可平均的数值","#CYCLE!":"出现循环引用，请检查引用链","#N/A":"未找到匹配项","#LIMIT!":"计算范围或嵌套层数超限","#MODE!":"请检查查找模式，近似查找要求首行或首列按升序排列"]
     static func run(_ name:String,_ a:[Value])throws->Value {
         let invalid=Failure("#VALUE!"),num=Failure("#NUM!"),zero=Failure("#DIV/0!")
         guard help[name] != nil else{throw Failure("#NAME?")}
@@ -153,16 +154,46 @@ public enum Functions {
             guard r>=1,c>=1,r<=height,c<=width else{throw ref}
             return data[(r-1)*width+c-1]
         }
+        if name=="XLOOKUP"{
+            guard (3...6).contains(a.count),width==1 || height==1 else{throw invalid}
+            let result=a[2].items
+            let w:Int
+            if case .range(_,let size)=a[2]{w=size}else{w=1}
+            guard result.count==data.count,w==width else{throw invalid}
+            let match=a.count>4 ? try a[4].double():0
+            let direction=a.count>5 ? try a[5].double():1
+            guard [-1.0,0,1].contains(match),abs(direction)==1 else{throw mode}
+            var best:Int?
+            for j in data.indices{
+                let i=direction==1 ? j:data.count-1-j
+                if data[i].compare("=",a[0]){return result[i]}
+                if match==0 || data[i].isBlank{continue}
+                let op=match<0 ? "<":">"
+                if data[i].compare(op,a[0]),best==nil || data[i].compare(match<0 ? ">":"<",data[best!]){best=i}
+            }
+            if let i=best{return result[i]}
+            if a.count>=4{return a[3]}
+            throw Failure("#N/A")
+        }
         if name=="MATCH"{
             guard a.count==3,try a[2].double()==0,width==1 || height==1 else{throw mode}
             if let n=data.firstIndex(where:{$0.compare("=",a[0])}){return .num(Double(n+1))}
         }else{
-            guard a.count==4,try !a[3].bool() else{throw mode}
+            guard (3...4).contains(a.count) else{throw invalid}
+            let approx=a.count==4 ? try a[3].bool():true
             let i=try a[2].int(),vertical=name=="VLOOKUP"
             guard i>=1,i<=(vertical ? width:height) else{throw ref}
+            var previous:Value?,candidate:Value?
             for j in 0..<(vertical ? height:width){
-                if data[vertical ? j*width:j].compare("=",a[0]){return data[vertical ? j*width+i-1:(i-1)*width+j]}
+                let key=data[vertical ? j*width:j],value=data[vertical ? j*width+i-1:(i-1)*width+j]
+                if !approx{if key.compare("=",a[0]){return value};continue}
+                if key.isBlank{continue}
+                if let old=previous,key.compare("<",old){throw mode}
+                previous=key
+                if key.compare("<=",a[0]){candidate=value}
             }
+            if approx && previous==nil{throw mode}
+            if let found=candidate{return found}
         }
         throw Failure("#N/A")
     }

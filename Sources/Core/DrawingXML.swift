@@ -43,6 +43,7 @@ extension Plot {
                 out+="<c:\(key)><c:numRef><c:f>\(ref(c))</c:f>"+cache(nums,true)+"</c:numRef></c:\(key)></c:ser>"
             }
             if labels{out+="<c:dLbls><c:showVal val='1'/></c:dLbls>"}
+            if k == .column && histogram==true{out+="<c:gapWidth val='0'/>"}
             if k == .ring{out+="<c:holeSize val='56'/>"}
             if !k.round{out+="<c:axId val='101'/><c:axId val='102'/>"}
             return out+"</c:\(tag)>"

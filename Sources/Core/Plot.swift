@@ -17,6 +17,7 @@ public enum Palette:String,Codable,CaseIterable {
 }
 public struct Plot:Codable,Equatable {
     public var id=UUID(),title:String,kind:PlotKind,source:Span
+    public var histogram:Bool?
     public var theme=Palette.jade,legend=true,labels=false,header=true
     public var x=100.0,y=100.0,width=600.0,height=370.0
     public init(_ source:Span,_ kind:PlotKind,_ title:String){
