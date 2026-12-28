@@ -1,4 +1,4 @@
-# KongSheets 1.4.2
+# KongSheets 1.5.0
 
 <img src="scripts/Icon.png" width="128" alt="KongSheets 1.4.1 蓝色表格与铅笔图标">
 
@@ -15,6 +15,15 @@ KongOffice 的原生 macOS 15+ 基础电子表格，支持 Apple 芯片和 Intel
 - 本地开发用 swift test，构建用 bash scripts/package.sh。依赖 ZIPFoundation 0.9.19。
 
 [版本下载](https://github.com/kongxiangruihello/KongSheets/releases)
+
+## KongSheets 1.5.0 · 查找与替换
+
+- 按 ⌘F，在当前工作表或整个工作簿中查找。可选原始内容、非公式内容、仅公式、计算结果或批注，支持整格匹配与区分大小写。
+- 「全部结果」按工作表和单元格顺序列出命中项。双击定位，悬停查看完整内容。计算结果按未附加格式的值搜索，只读，避免覆盖原公式。
+- 「全部替换」先逐格对照替换前后内容。涉及锁定单元格或不符合数据验证时取消整批操作。替换批注不改变单元格正文，成功后可一次撤销。
+- 查找跳过手动隐藏的行、列及工作表。整本查找包含临时筛选隐藏的行，跨表或定位到被筛掉的行会清除临时筛选。默认的原始内容模式包含公式，仅改普通数据时请选择「非公式内容」。
+
+1.4.2 用户可从「检查更新」下载并选择「安装并重新打开」。适用于 macOS 15 及以上，Apple 芯片和 Intel 通用，临时签名，未经 Apple 公证。
 
 ## KongSheets 1.4.0 · 多行文本与粘贴预览
 

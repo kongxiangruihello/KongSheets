@@ -47,7 +47,7 @@ final class Tests:XCTestCase {
         XCTAssertEqual(a.geometry,s.geometry);XCTAssertEqual(a.cells,s.cells)
     }
     func testLegacyFile()throws{
-        guard let path=ProcessInfo.processInfo.environment["LEGACY_PATH"] else{throw XCTSkip("Run scripts/legacy.sh for 1.3.0 integration")}
+        guard let path=ProcessInfo.processInfo.environment["LEGACY_PATH"] else{throw XCTSkip("Run scripts/legacy.sh for 1.4.2 integration")}
         let b=try Book.read(URL(fileURLWithPath:path))
         XCTAssertEqual(b.sheets[0].cells["A1"],Cell("00123",7))
         XCTAssertEqual(Calculator(b.sheets[0]).display("C1"),"90")

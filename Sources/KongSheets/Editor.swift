@@ -30,13 +30,17 @@ final class Editor:NSObject,NSTextFieldDelegate {
     var brush:Cell?
     var repeatBrush=false,pageMode=false
     weak var brushButton:Button?
-    let findScope=NSPopUpButton()
+    let findScope=NSPopUpButton(),findField=NSPopUpButton()
+    let exactMatch=NSButton(checkboxWithTitle:"整格匹配",target:nil,action:nil)
+    let matchCase=NSButton(checkboxWithTitle:"区分大小写",target:nil,action:nil)
+    var lastSearch:(WorkbookSearch,Int?,Set<Int>,[SearchMatch])?
     let state=TableViewState()
     var plotViews=[UUID:PlotView](),selectedPlot:UUID?,hidePlots=false
     let assistant=FormulaAssistant()
     let query=NSSearchField(),replacement=NSTextField()
     weak var findRow:NSStackView?
-    var book=Book(),index=0
+    var book=Book(){didSet{lastSearch=nil}}
+    var index=0
     var sheet:Sheet{book.sheets[index]}
     var calc=Calculator(Sheet(""))
     let grid=Grid(),formula=NSTextField(),location=label("A1"),status=label(""),tabs=SheetPicker(frame:.zero,pullsDown:false)

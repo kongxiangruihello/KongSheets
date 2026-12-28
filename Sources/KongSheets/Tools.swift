@@ -86,56 +86,81 @@ extension Editor {
         bar.spacing=4;return bar
     }
     func searchBar()->NSStackView{
-        query.placeholderString="查找文字或公式";replacement.placeholderString="替换为"
-        for f in [query,replacement]{f.widthAnchor.constraint(equalToConstant:165).isActive=true}
+        query.placeholderString="查找内容";replacement.placeholderString="替换为"
+        for f in [query,replacement]{f.widthAnchor.constraint(equalToConstant:190).isActive=true}
         query.target=self;query.action=#selector(nextMatch)
+        query.sendsWholeSearchString=true
         findScope.addItems(withTitles:["当前工作表","整个工作簿"])
-        let bar=stack([findScope,query,replacement,Button("上一处"){[weak self] in self?.find(-1)},Button("下一处"){[weak self] in self?.find(1)},Button("替换"){[weak self] in self?.replace(false)},Button("全部替换"){[weak self] in self?.replace(true)},Button("完成"){[weak self] in self?.toggleFind(false)}])
+        findScope.toolTip="整个工作簿包括临时筛选隐藏的行，跳转到这些行会清除筛选。"
+        findField.addItems(withTitles:["原始内容","非公式内容","仅公式","计算结果","批注"])
+        findField.target=self;findField.action=#selector(searchFieldChanged)
+        let filters=stack([findScope,findField,matchCase,exactMatch,Button("完成"){[weak self] in self?.toggleFind(false)}])
+        let actions=stack([query,Button("上一处"){[weak self] in self?.find(-1)},Button("下一处"){[weak self] in self?.find(1)},Button("全部结果…"){[weak self] in self?.showMatches()},replacement,Button("替换"){[weak self] in self?.replace(false)},Button("全部替换…"){[weak self] in self?.replace(true)}])
+        let bar=stack([filters,actions],true)
         bar.isHidden=true;findRow=bar;return bar
+    }
+    @objc func searchFieldChanged(){
+        let editable=findField.indexOfSelectedItem != WorkbookSearch.Field.values.rawValue
+        replacement.isEnabled=editable
+        if let row=findRow?.arrangedSubviews.last as? NSStackView {
+            for button in row.arrangedSubviews.suffix(2){(button as? NSButton)?.isEnabled=editable}
+        }
+        replacement.placeholderString=editable ? "替换为":"计算结果只读"
     }
     func toggleFind(_ show:Bool=true){
         window.makeFirstResponder(grid);commit();findRow?.isHidden = !show
-        if show{query.selectText(nil)}
+        if show{query.selectText(nil)}else{lastSearch=nil}
     }
     @objc func nextMatch(){find(1)}
-    func hits()->[(Int,String)]{
-        let all=findScope.indexOfSelectedItem==1
-        let indices=all ? Array(book.sheets.indices):[index]
-        return indices.flatMap{i in
-            guard book.sheets[i].visibility==nil else{return [(Int,String)]()}
-            return book.sheets[i].matches(query.stringValue).compactMap{k -> (Int,String)? in
-                if let (r,c)=pos(k),book.sheets[i].geometry.hiddenRows.contains(r) || book.sheets[i].geometry.hiddenCols.contains(c){return nil}
-                if !all,state.hidden.contains(pos(k)!.0){return nil}
-                return (i,k)
-            }
+    var searchRequest:WorkbookSearch {
+        WorkbookSearch(query.stringValue,field:WorkbookSearch.Field(rawValue:findField.indexOfSelectedItem) ?? .original,exact:exactMatch.state == .on,caseSensitive:matchCase.state == .on)
+    }
+    func hits()->[SearchMatch]{
+        let request=searchRequest,scope:Int?=findScope.indexOfSelectedItem==1 ? nil:index
+        let hidden:Set<Int>=scope==nil ? []:state.hidden
+        if let cached=lastSearch,cached.0==request,cached.1==scope,cached.2==hidden{return cached.3}
+        let snapshot=book
+        let list=(try? workbookTask("正在查找…"){request.matches(in:snapshot,sheet:scope,excluding:hidden)}) ?? []
+        lastSearch=(request,scope,hidden,list)
+        if list.isEmpty{status.stringValue=request.query.isEmpty ? "请输入查找内容":"未找到匹配内容"}
+        return list
+    }
+    func locate(_ list:[SearchMatch],_ i:Int){
+        let hit=list[i]
+        if let (r,c)=pos(hit.key){
+            if hit.sheet != index || state.hidden.contains(r){state.reset();index=hit.sheet;refresh()}
+            grid.select(r,c);status.stringValue="第 \(i+1) 处，共 \(list.count) 处 · \(sheet.name) · \(hit.key)"
         }
+    }
+    func showMatches(){
+        let list=hits()
+        guard !list.isEmpty,let i=SearchResults(list,book,searchRequest,nil).run() else{return}
+        locate(list,i)
     }
     func find(_ d:Int){
         let list=hits(),n=list.count
-        guard n>0 else{status.stringValue="未找到匹配内容";return}
-        let i=list.firstIndex{$0.0==index && $0.1==grid.key}.map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
-        let (target,k)=list[i]
-        if let (r,c)=pos(k){
-            if target != index || state.hidden.contains(r){state.reset();index=target;refresh()}
-            grid.select(r,c);status.stringValue="第 \(i+1) 处，共 \(n) 处 · \(sheet.name) · \(k)"
-        }
+        guard n>0 else{return}
+        let i=list.firstIndex{$0.sheet==index && $0.key==grid.key}.map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
+        locate(list,i)
     }
     func replace(_ all:Bool){
-        let q=query.stringValue,to=replacement.stringValue
+        let request=searchRequest,to=replacement.stringValue
+        guard request.field != .values else{return}
         let list=hits()
-        guard !list.isEmpty else{find(1);return}
-        if !all && !list.contains(where:{$0.0==index && $0.1==grid.key}){find(1);return}
-        let selection=all ? list:[(index,grid.key)]
-        let affected=Set(selection.map{$0.0})
-        let hint=findScope.indexOfSelectedItem==1 ? "包括公式和筛选隐藏的记录。":"包括匹配的公式。"
-        if all && alert("替换 \(affected.count) 张表中的 \(list.count) 个单元格？",hint,["取消","替换"]) != 1{return}
-        var b=book
-        for (i,k) in selection{
-            if var v=b.sheets[i].cells[k]{v.raw=v.raw.replacingOccurrences(of:q,with:to,options:.caseInsensitive);b.sheets[i].set(k,v)}
+        guard !list.isEmpty else{return}
+        let selection:[SearchMatch]
+        if all {
+            guard SearchResults(list,book,request,to).run() != nil else{return}
+            selection=list
+        }else{
+            guard let hit=list.first(where:{$0.sheet==index && $0.key==grid.key}) else{find(1);return}
+            selection=[hit]
         }
-        do{for i in affected{try b.sheets[i].validChanges(from:book.sheets[i])}}
-        catch{_=alert("替换已取消",error.localizedDescription);return}
-        change(b,index)
-        if !all{find(1)}else{status.stringValue="已处理 \(list.count) 个单元格"}
+        do{
+            let original=book
+            let next=try workbookTask("正在检查替换内容…"){try request.applying(selection,to:original,with:to)}
+            change(next,index)
+            if !all{find(1)}else{status.stringValue="已处理 \(selection.count) 个单元格"}
+        }catch{_=alert("替换已取消",error.localizedDescription)}
     }
 }

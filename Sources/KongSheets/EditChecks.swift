@@ -77,6 +77,7 @@ extension Editor{
         grid.select(0,2)
         pasteCells(4,board:board,confirm:{_ in .alertSecondButtonReturn})
         guard sheet.cells["C1"]==nil else{throw Failure("cancel preview")}
+        undo.removeAllActions()
         pasteCells(5,board:board,confirm:{_ in .alertFirstButtonReturn})
         guard sheet.cells["C1"]?.raw==lines,sheet.cells["C2"]?.raw=="5",sheet.cells["D1"]?.raw=="原文" else{throw Failure("transpose")}
         undo.undo()
@@ -84,6 +85,24 @@ extension Editor{
         board.clearContents();board.setString(plain,forType:.string)
         grid.select(2,0);pasteCells(board:board)
         guard sheet.cells["A3"]?.raw==lines,sheet.cells["B3"]?.raw=="5" else{throw Failure("external paste")}
+        toggleFind()
+        findField.selectItem(at:3);searchFieldChanged()
+        query.stringValue="5";exactMatch.state = .on
+        guard !replacement.isEnabled,hits().map({$0.key})==["B1","B3"] else{throw Failure("value search")}
+        let results=SearchResults(hits(),book,searchRequest,nil)
+        results.table.reloadData()
+        guard results.table.numberOfRows==2 else{throw Failure("result table")}
+        locate(hits(),0)
+        guard grid.key=="B1",sheet.cells["B1"]?.raw=="=2+3" else{throw Failure("result navigation")}
+        findField.selectItem(at:1);searchFieldChanged()
+        guard replacement.isEnabled,hits().map({$0.key})==["B3"] else{throw Failure("constant search")}
+        undo.removeAllActions()
+        grid.select(2,1);replacement.stringValue="6";replace(false)
+        guard hits().isEmpty,sheet.cells["B3"]?.raw=="6" else{throw Failure("search cache after replace")}
+        undo.undo()
+        guard hits().count==1 else{throw Failure("search cache after undo")}
+        toggleFind(false)
+        print("Verified search navigation, result table, formula protection and undo")
         print("Multiline verified: clipboard, cancel, transpose, skip blanks and undo")
         print("editing checks passed: series, paste, brush, fit, search, sheet copy, move and notes")
     }
