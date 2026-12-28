@@ -43,6 +43,8 @@ public struct Sheet:Codable {
         cells[k]=next == Cell() ? nil:next
     }
     public mutating func shift(rows:Bool,at i:Int,delta d:Int) throws {
+        let limit=rows ? 100000:256
+        guard (0..<limit).contains(i),(-256...256).contains(d),d != 0,i+abs(d)<=limit else{throw Failure("行列操作超出范围。")}
         if sparks != nil{throw Failure("请先移除迷你图再插删行列，避免引用错位。")}
         if !(rules ?? []).isEmpty{throw Failure("请先清除本表的验证和条件格式规则，避免插删后范围错位。")}
         // Block structural edits if a formula cannot be safely rewritten.
@@ -51,7 +53,7 @@ public struct Sheet:Codable {
         func moved(_ s:String)throws->String? {
             guard var (r,c)=pos(s.uppercased()) else{throw Failure("引用无效")}
             let x=rows ? r:c
-            if x==i && d<0{return nil}
+            if d<0 && x>=i && x<i-d{return nil}
             if x>=i {if rows{r+=d}else{c+=d}}
             guard r<100000,c<256 else{throw Failure("操作超出编辑范围")}
             return address(r,c)
@@ -70,9 +72,14 @@ public struct Sheet:Codable {
             }
             out[key]=v
         }
-        if var l=layout {try l.shift(rows,i,d);layout=l}
-        if var plots=charts{for j in plots.indices{try plots[j].shift(rows,i,d)};charts=plots}
-        if var settings=printing{try settings.shift(rows,i,d);printing=settings}
+        var nextLayout=layout,nextCharts=charts,nextPrint=printing
+        let step=d>0 ? 1:-1
+        for _ in 0..<abs(d){
+            try nextLayout?.shift(rows,i,step)
+            if let indices=nextCharts?.indices{for j in indices{try nextCharts?[j].shift(rows,i,step)}}
+            try nextPrint?.shift(rows,i,step)
+        }
+        layout=nextLayout;charts=nextCharts;printing=nextPrint
         cells=out
     }
 }

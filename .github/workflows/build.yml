@@ -21,10 +21,10 @@ jobs:
           .build/debug/KongSheets --smoke-test
           "$RUNNER_TEMP/check-office/bin/python" scripts/check-style.py
       - run: bash scripts/package.sh
-        if: contains(github.event.head_commit.message, '[release 1.6.0]')
+        if: contains(github.event.head_commit.message, '[release 1.7.0]')
         timeout-minutes: 25
       - name: Publish and validate GitHub release
-        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 1.6.0]')
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 1.7.0]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release.sh

@@ -19,7 +19,7 @@ swift build --package-path "$qa/src" --product KongSheets
 target="$qa/ui/KongSheets.app"
 ditto stage/KongSheets.app "$target"
 cp "$qa/src/.build/debug/KongSheets" "$target/Contents/MacOS/KongSheets"
-plutil -replace CFBundleShortVersionString -string 1.5.0 "$target/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 1.6.0 "$target/Contents/Info.plist"
 codesign --force -s - "$target"
 chmod 555 "$target"
 "$target/Contents/MacOS/KongSheets" "$qa" "$version" &

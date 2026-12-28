@@ -68,7 +68,11 @@ extension Editor {
         sum.bezelColor=green
         let functions=Functions.help.keys.sorted()
         let list=Choices("函数",functions){[weak self] i in self?.insertFunction(functions[i])}
-        return stack([location,label("ƒx",16),formula,expand,list,sum])
+        let stats=QuickStatistic.allCases
+        let quick=Choices("快速统计",stats.map{"逐列"+$0.title+"（下方）"}+stats.map{"逐行"+$0.title+"（右侧）"}){[weak self] i in
+            self?.quickStats(stats[i%stats.count],byColumn:i<stats.count)
+        }
+        return stack([location,label("ƒx",16),formula,expand,list,sum,quick])
     }
     func expandFormula(){
         let open=(assistant.height?.constant ?? 26)<40

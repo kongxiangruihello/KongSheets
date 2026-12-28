@@ -12,8 +12,8 @@ extension Editor{
         grid.select(0,0)
         grid.select(0,1,true)
         grid.scrollToVisible(grid.box(Span(0,0,3,1)))
-        func mouse(_ type:NSEvent.EventType,_ point:NSPoint)throws->NSEvent{
-            guard let event=NSEvent.mouseEvent(with:type,location:grid.convert(point,to:nil),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else{throw Failure("mouse event")}
+        func mouse(_ type:NSEvent.EventType,_ point:NSPoint,_ clicks:Int=1)throws->NSEvent{
+            guard let event=NSEvent.mouseEvent(with:type,location:grid.convert(point,to:nil),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:clicks,pressure:1) else{throw Failure("mouse event")}
             return event
         }
         undo.removeAllActions()
@@ -102,6 +102,27 @@ extension Editor{
         undo.undo()
         guard hits().count==1 else{throw Failure("search cache after undo")}
         toggleFind(false)
+        var scores=Book()
+        scores.sheets[0].cells=["A1":Cell("20"),"A2":Cell("25"),"A3":Cell("30"),"B1":Cell("=A1*2")]
+        change(scores,0)
+        grid.select(0,1)
+        grid.scrollToVisible(grid.box(Span(0,0,4,3)))
+        let point=NSPoint(x:grid.handle.midX,y:grid.handle.midY)
+        grid.mouseDown(with:try mouse(.leftMouseDown,point,2))
+        grid.mouseUp(with:try mouse(.leftMouseUp,point,2))
+        guard calc.display("B3")=="60" else{throw Failure("double-click fill")}
+        grid.select(0,0);grid.select(2,1,true)
+        quickStats(.sum,byColumn:true)
+        guard calc.display("A4")=="75",calc.display("B4")=="150" else{throw Failure("column stats")}
+        quickStyle(.total)
+        guard sheet.cells["B4"]?.fill=="D9EDE5" else{throw Failure("quick format")}
+        grid.select(0,0);grid.select(1,0,true)
+        undo.removeAllActions()
+        shiftSelection(rows:true,delete:false)
+        guard calc.display("B6")=="150",sheet.cells["A1"]==nil else{throw Failure("insert rows")}
+        undo.undo()
+        guard calc.display("B4")=="150",sheet.cells["A1"]?.raw=="20" else{throw Failure("undo rows")}
+        print("Verified double-click fill, quick statistics, format, row insertion and undo")
         print("Verified search navigation, result table, formula protection and undo")
         print("Multiline verified: clipboard, cancel, transpose, skip blanks and undo")
         print("editing checks passed: series, paste, brush, fit, search, sheet copy, move and notes")

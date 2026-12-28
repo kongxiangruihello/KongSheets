@@ -66,19 +66,22 @@ extension Editor {
             }
             e.grid.select(area.top,area.left)
         }
-        let fillTool=menu("填充",["向下填充","向右填充","向下生成等差序列","向右生成等差序列"]){e,i in
+        let fillTool=menu("填充",["向下填充","向右填充","向下生成等差序列","向右生成等差序列","沿邻列向下续填"]){e,i in
+            if i==4{e.fillToNeighbor();return}
             e.modify{try $0.fill(e.grid.area,across:i%2==1,series:i>=2)}
         }
         let freeze=menu("冻结",["冻结首行","冻结首列","冻结首行与首列","取消冻结"]){e,i in
             e.modify{s in s.geometry.fixedRows=(i==0 || i==2) ? 1:0;s.geometry.fixedCols=(i==1 || i==2) ? 1:0}
         }
-        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽","同时调整行高与列宽"]){e,i in
+        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽","同时调整行高与列宽","在上方插入等量行","在下方插入等量行","删除所选整行…","在左侧插入等量列","在右侧插入等量列","删除所选整列…"]){e,i in
+            if i>=9{e.shiftSelection(rows:i<12,delete:i%3==2,after:i%3==1);return}
             if i==8{e.fitBoth();return}
             if i>=6{e.fit(i==6,i==6 ? e.grid.rows:e.grid.cols)}
             else if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
             else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}
         }
-        let bar=stack([Button("单元格"){[weak self] in self?.formatPanel()},fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
+        let quick=menu("套用格式",QuickFormat.allCases.map{$0.rawValue}){e,i in e.quickStyle(QuickFormat.allCases[i])}
+        let bar=stack([Button("单元格"){[weak self] in self?.formatPanel()},fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,quick,merge,fillTool,freeze,structure])
         for case let b as Button in bar.arrangedSubviews where b.title=="B" || b.title=="I"{
             b.toolTip=b.title=="B" ? "粗体 ⌘B":"斜体 ⌘I"
             b.font=b.title=="B" ? .boldSystemFont(ofSize:13):NSFontManager.shared.convert(.systemFont(ofSize:13),toHaveTrait:.italicFontMask)

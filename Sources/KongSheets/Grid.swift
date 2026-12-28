@@ -264,7 +264,10 @@ final class Grid:NSView {
             return
         }
         if owner.brush != nil{painting=true;select(row,column);return}
-        if extra.isEmpty,handle.contains(p),filteredRows.isEmpty,model.hiddenCols.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){seed=area;return}
+        if extra.isEmpty,handle.contains(p),filteredRows.isEmpty,model.hiddenCols.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){
+            if e.clickCount==2{seed=nil;extensionArea=nil;owner.fillToNeighbor();return}
+            seed=area;return
+        }
         let region=box(area)
         if canMove,e.clickCount==1,!e.modifierFlags.contains(.shift),!e.modifierFlags.contains(.command),
            region.contains(p),!region.insetBy(dx:4,dy:4).contains(p){
@@ -375,25 +378,48 @@ final class Grid:NSView {
         let p=convert(event.locationInWindow,from:nil),m=NSMenu()
         let (a,b)=point(p)
         let row=p.x<visibleRect.minX+52,column=p.y<visibleRect.minY+28
-        if row || column || !blocks.contains(where:{$0.contains(a,b)}){select(a,b)}
+        if row ? !rows.contains(a):(column ? !cols.contains(b):!blocks.contains(where:{$0.contains(a,b)})){select(a,b)}
         func item(_ title:String,_ action:@escaping(Editor)->Void){m.addItem(ActionItem(title){[weak self] in if let e=self?.owner{action(e)}})}
+        func group(_ name:String,_ titles:[String],_ action:@escaping(Editor,Int)->Void){
+            let sub=NSMenu(title:name)
+            for (i,title) in titles.enumerated(){
+                sub.addItem(ActionItem(title){[weak self] in if let e=self?.owner{action(e,i)}})
+            }
+            let root=NSMenuItem(title:name,action:nil,keyEquivalent:"")
+            root.submenu=sub;m.addItem(root)
+        }
+        func structure(_ isRow:Bool){
+            let name=isRow ? "行":"列"
+            let count=String(isRow ? rows.count:cols.count)
+            item((isRow ? "上方":"左侧")+"插入 "+count+" "+name){$0.shiftSelection(rows:isRow,delete:false)}
+            item((isRow ? "下方":"右侧")+"插入 "+count+" "+name){$0.shiftSelection(rows:isRow,delete:false,after:true)}
+            item("删除所选 "+count+" "+name+"…"){$0.shiftSelection(rows:isRow,delete:true)}
+        }
         if row || column{
             let name=row ? "行":"列"
-            item("插入"+name){$0.shift(row,1)}
-            item("删除当前"+name){$0.shift(row,-1)}
-            item("自动调整"+(row ? "行高":"列宽")){$0.fit(row,row ? a...a:b...b)}
+            structure(row)
+            m.addItem(.separator())
+            item("自动调整"+(row ? "行高":"列宽")){$0.fit(row,row ? $0.grid.rows:$0.grid.cols)}
             item("隐藏"+name){$0.layoutAction(row ? 8:9)}
             item("显示全部行列"){$0.layoutAction(10)}
         }else{
+            item("剪切"){$0.grid.cut(nil)};item("复制"){_=$0.copyCells()};item("粘贴"){$0.pasteCells()}
+            group("选择性粘贴",["仅数值","仅公式","仅格式","粘贴数值预览…","转置粘贴数值…"]){e,i in e.pasteCells(i+1)}
+            m.addItem(.separator())
+            item("沿邻列向下续填"){$0.fillToNeighbor()}
+            let stats=QuickStatistic.allCases
+            group("快速统计",stats.map{"逐列"+$0.title}+stats.map{"逐行"+$0.title}){e,i in e.quickStats(stats[i%stats.count],byColumn:i<stats.count)}
+            group("套用格式",QuickFormat.allCases.map{$0.rawValue}){e,i in e.quickStyle(QuickFormat.allCases[i])}
             item("设置单元格格式…"){$0.formatPanel()}
             item("连续格式刷"){$0.paintStyle(true)}
-            item("剪切"){$0.grid.cut(nil)};item("复制"){_=$0.copyCells()};item("粘贴"){$0.pasteCells()}
-            item("仅粘贴数值"){$0.pasteCells(1)};item("仅粘贴格式"){$0.pasteCells(3)}
-            item("粘贴数值预览…"){$0.pasteCells(4)};item("转置粘贴数值…"){$0.pasteCells(5)}
+            group("调整行列",["在上方插入等量行","在下方插入等量行","删除所选整行…","在左侧插入等量列","在右侧插入等量列","删除所选整列…"]){e,i in
+                e.shiftSelection(rows:i<3,delete:i%3==2,after:i%3==1)
+            }
             m.addItem(.separator())
             item("插入或编辑批注"){$0.note()};item("编辑链接…"){$0.layoutAction(4)}
             item("插入图片…"){$0.insertPicture()};item("设置数字格式…"){$0.layoutAction(1)}
             item("设置边框…"){$0.layoutAction(0)};item("冻结至此处"){$0.layoutAction(6)}
+            m.addItem(.separator())
             item("清除内容"){$0.clear()}
         }
         NSMenu.popUpContextMenu(m,with:event,for:self)

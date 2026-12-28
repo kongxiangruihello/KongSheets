@@ -1,7 +1,7 @@
 set -euo pipefail
 base="$RUNNER_TEMP/legacy"
 mkdir -p "$base/Sources/KongSheets" "$base/Tests/CoreTests"
-git archive v1.5.0 Package.swift Sources/Core Sources/KongSheetsUpdateKit Sources/KongSheetsUpdater Tests/CoreTests | tar -x -C "$base"
+git archive v1.6.0 Package.swift Sources/Core Sources/KongSheetsUpdateKit Sources/KongSheetsUpdater Tests/CoreTests | tar -x -C "$base"
 cat > "$base/Sources/KongSheets/main.swift" <<'SWIFT'
 import Core
 import Foundation
@@ -13,7 +13,7 @@ b.sheets.append(Sheet("第二张表"))
 try b.write(URL(fileURLWithPath:CommandLine.arguments[1]))
 SWIFT
 swift run --package-path "$base" KongSheets "$RUNNER_TEMP/legacy.xlsx"
-echo "Baseline v1.5.0 on this runner"
+echo "Baseline v1.6.0 on this runner"
 swift test --package-path "$base" --filter PrintTests.testLargeWorkbook
 echo "LEGACY_PATH=$RUNNER_TEMP/legacy.xlsx" >> "$GITHUB_ENV"
 python3 - "$RUNNER_TEMP/numeric.xlsx" <<'PY'
