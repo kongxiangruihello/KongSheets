@@ -63,3 +63,10 @@ chart.add_data(Reference(s,min_col=2,min_row=1,max_row=4),titles_from_data=True)
 chart.set_categories(Reference(s,min_col=1,min_row=2,max_row=4))
 s.add_chart(chart,'D2')
 wb.save(base / 'external.xlsx')
+
+edit=load_workbook(base / 'edit.xlsx')
+assert len(edit.worksheets)==3 and edit.worksheets[1]['D5'].value=='课程成绩'
+assert edit.active.sheet_properties.tabColor.rgb=='FF176A51'
+assert edit.active['B1'].comment.text=='确认 & 复核'
+assert edit.active['C4'].value=='=B4+1'
+print('External reader verified comments, tab color, sheet order and relative formulas')

@@ -12,13 +12,15 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             let m=NSMenu(title:title);let root=NSMenuItem();main.addItem(root);root.submenu=m
             for (t,a,k) in entries{
                 let item=m.addItem(withTitle:t,action:NSSelectorFromString(a+":"),keyEquivalent:k)
-                if a=="redoAction"{item.keyEquivalentModifierMask=[.command,.shift]}
+                if ["redoAction","pasteValues","editNote"].contains(a){item.keyEquivalentModifierMask=[.command,.shift]}
+                if a=="pasteFormats"{item.keyEquivalentModifierMask=[.command,.option]}
                 if self.responds(to:item.action){item.target=self}
             }
         }
         menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
         menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("返回首页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
+        menu("单元格",[("仅粘贴数值","pasteValues","v"),("仅粘贴格式","pasteFormats","v"),("向下填充","fillDown","d"),("向右填充","fillRight","r"),("粗体","boldCell","b"),("斜体","italicCell","i"),("编辑批注","editNote","m")])
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){
             func trace(_ msg:String){FileHandle.standardError.write(Data((msg+"\n").utf8))}
@@ -88,6 +90,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 try Updater.testProgress()
                 try e.testCharts()
                 try e.testPrinting()
+                try e.testEditing()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")

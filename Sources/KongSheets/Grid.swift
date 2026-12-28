@@ -40,6 +40,12 @@ final class Grid:NSView {
     private var model=Layout()
     private var filteredRows=Set<Int>()
     private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
+    private var seed:Span?,extensionArea:Span?
+    private var painting=false
+    var handle:NSRect{
+        let b=box(span(area.bottom,area.right))
+        return NSRect(x:b.maxX-5,y:b.maxY-5,width:9,height:9)
+    }
     var inline=NSTextField()
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
@@ -126,6 +132,10 @@ final class Grid:NSView {
             if let rule=owner.sheet.rules?.first(where:{$0.color != nil && $0.area.contains(row,column) && $0.matches(value)}){cell.fill=rule.color}
             if owner.state.flags.contains(k){cell.fill="FFCD82"}
             paint(b,value,cell,area.overlaps(m),false)
+            if cell.note != nil{
+                let mark=NSBezierPath();mark.move(to:NSPoint(x:b.maxX-10,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY+10));mark.close()
+                NSColor.systemOrange.setFill();mark.fill()
+            }
             let filter=row==0 && owner.state.filtering && column<=owner.state.right
             if filter || (owner.sheet.validation(row,column)?.options.isEmpty==false){
                 let marked=filter && owner.state.filters.contains{$0.column==column}
@@ -140,6 +150,12 @@ final class Grid:NSView {
             }
             if m.contains(r,c){green.setStroke();let outline=NSBezierPath(rect:b.insetBy(dx:1,dy:1));outline.lineWidth=2;outline.stroke()}
         }}
+        if let a=extensionArea{
+            let path=NSBezierPath(rect:box(a));green.withAlphaComponent(0.1).setFill();path.fill();green.setStroke();path.lineWidth=2;path.stroke()
+        }
+        if filteredRows.isEmpty && !model.merges.contains(where:{$0.overlaps(area)}){
+            NSColor.textBackgroundColor.setFill();handle.insetBy(dx:-1,dy:-1).fill();green.setFill();handle.fill()
+        }
         for row in rr{var b=box(Span(row,0,row,0));b.origin.x=view.minX;b.size.width=h.start;paint(b,String(row+1),Cell(),rows.contains(row),true)}
         for column in cc{var b=box(Span(0,column,0,column));b.origin.y=view.minY;b.size.height=v.start;paint(b,col(column),Cell(),cols.contains(column),true)}
         paint(NSRect(x:view.minX,y:view.minY,width:h.start,height:v.start),"",Cell(),false,true)
@@ -161,10 +177,17 @@ final class Grid:NSView {
             for j in [i-1,i] where j>=0 {
                 let b=box(isRow ? Span(j,0,j,0):Span(0,j,0,j))
                 if abs(q-(isRow ? b.maxY:b.maxX))<6{
+                    if e.clickCount==2{owner.fit(isRow,j...j);return}
                     drag=(isRow,j,q,Int(axis.at(j+1)-axis.at(j)));return
                 }
             }
             return
+        }
+        if owner.brush != nil{painting=true;select(row,column);return}
+        if handle.contains(p),filteredRows.isEmpty,!model.merges.contains(where:{$0.overlaps(area)}){seed=area;return}
+        let rect=box(span(row,column))
+        if p.x>=rect.maxX-10,p.y<=rect.minY+10,owner.sheet.cells[span(row,column).first]?.note != nil{
+            select(row,column);owner.note();return
         }
         if p.x>=box(span(row,column)).maxX-21{
             if row==0 && owner.state.filtering && column<=owner.state.right{owner.showFilter(column);return}
@@ -180,6 +203,14 @@ final class Grid:NSView {
         if owner.assistant.picking != nil{
             let (a,b)=point(p);owner.movePick(a,b);return
         }
+        if let source=seed{
+            _=autoscroll(with:e)
+            let (a,b)=point(p)
+            var next=source
+            if a>source.bottom && (b<=source.right || p.y-box(source).maxY>=p.x-box(source).maxX){next.bottom=a}
+            else if b>source.right{next.right=b}
+            extensionArea=next;needsDisplay=true;return
+        }
         if let d=drag{
             let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
             if d.row{model.heights[d.i]=max(20,min(400,n));var sizes=model.heights;for row in filteredRows{sizes[row]=0};v.update(sizes)}
@@ -190,11 +221,18 @@ final class Grid:NSView {
     }
     override func mouseUp(with e:NSEvent){
         owner.assistant.picking=nil
+        if painting{painting=false;owner.finishPaint();return}
+        if let source=seed{
+            let a=extensionArea;seed=nil;extensionArea=nil;needsDisplay=true
+            if let a=a,a != source{let across=a.right>source.right;owner.dragFill(source,across ? a.right:a.bottom,across)}
+            return
+        }
         if drag != nil{drag=nil;let l=model;owner.modify{$0.geometry=l}}
     }
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
         switch e.keyCode {
+        case 53:seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
         case 123:select(y,x-1,ext)
         case 124:select(y,ext ? x+1:span(r,c).right+1,ext)
         case 125:select(ext ? y+1:span(r,c).bottom+1,x,ext)
@@ -207,7 +245,18 @@ final class Grid:NSView {
             else{super.keyDown(with:e)}
         }
     }
+    @objc func pasteValues(_ sender:Any?){owner.pasteCells(1)}
+    @objc func pasteFormats(_ sender:Any?){owner.pasteCells(3)}
+    @objc func editNote(_ sender:Any?){owner.note()}
+    @objc func boldCell(_ sender:Any?){owner.format(1)}
+    @objc func italicCell(_ sender:Any?){owner.format(2)}
+    @objc func fillDown(_ sender:Any?){fill(false)}
+    @objc func fillRight(_ sender:Any?){fill(true)}
+    private func fill(_ across:Bool){
+        guard filteredRows.isEmpty else{_=alert("请先清除筛选再填充");return}
+        owner.modify{try $0.fill(area,across:across,series:false)}
+    }
     @objc func copy(_ sender:Any?){owner.copyCells()}
     @objc func paste(_ sender:Any?){owner.pasteCells()}
-    @objc func cut(_ sender:Any?){if owner.copyCells(){owner.clear()}}
+    @objc func cut(_ sender:Any?){if owner.copyCells(cut:true){owner.apply{var v=$0;v.raw="";v.note=nil;return v}}}
 }

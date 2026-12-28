@@ -1,0 +1,41 @@
+import AppKit
+import Core
+
+extension Editor{
+    func testEditing()throws{
+        var b=Book()
+        var v=Cell("=A1+1",1);v.note="确认 & 复核"
+        b.sheets[0].set("A1",Cell("40"));b.sheets[0].set("B1",v)
+        b.sheets[0].tabColor="176A51"
+        b.sheets.append(Sheet("班级二"));b.sheets[1].set("D5",Cell("期末成绩"))
+        change(b,0)
+        grid.select(0,0)
+        dragFill(Span(0,0,0,1),3,false)
+        guard calc.display("B4")=="44" else{throw Failure("drag recalc")}
+        let board=NSPasteboard.withUniqueName()
+        defer{board.releaseGlobally()}
+        grid.select(0,1)
+        guard copyCells(board:board) else{throw Failure("clipboard")}
+        grid.select(2,2);pasteCells(board:board)
+        guard sheet.cells["C3"]?.raw=="=B3+1",calc.display("C3")=="44" else{throw Failure("relative paste")}
+        grid.select(3,2);pasteCells(1,board:board)
+        guard sheet.cells["C4"]==Cell("41") else{throw Failure("values only")}
+        pasteCells(3,board:board)
+        guard sheet.cells["C4"]==Cell("41",1) else{throw Failure("formats only")}
+        pasteCells(2,board:board)
+        guard sheet.cells["C4"]==Cell("=B4+1",1) else{throw Failure("formulas only")}
+        paintStyle();grid.select(0,0);finishPaint()
+        guard sheet.cells["A1"]==Cell("40",1) else{throw Failure("style brush")}
+        fit(false,0...1);fit(true,0...1)
+        guard sheet.geometry.widths[1] != nil,sheet.geometry.heights[1] != nil else{throw Failure("auto size")}
+        findScope.selectItem(at:1);query.stringValue="期末";find(1)
+        guard index==1,grid.key=="D5" else{throw Failure("workbook search")}
+        replacement.stringValue="课程";replace(false)
+        sheetCommand(0);sheetCommand(1)
+        guard index==1,sheet.name.contains("副本"),sheet.cells["D5"]?.raw=="课程成绩" else{throw Failure("sheet edits")}
+        let path=ProcessInfo.processInfo.environment["RUNNER_TEMP"] ?? FileManager.default.temporaryDirectory.path
+        let url=URL(fileURLWithPath:path).appendingPathComponent("KongSheets-smoke/edit.xlsx")
+        try book.write(url)
+        print("editing checks passed: series, paste, brush, fit, search, sheet copy, move and notes")
+    }
+}

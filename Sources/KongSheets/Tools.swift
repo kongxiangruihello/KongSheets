@@ -49,7 +49,7 @@ extension Editor {
                 case 5:v.border=nil
                 case 7...9:v.alignment=["left","center","right"][i-7]
                 case 10:v.wrap=v.wrap==true ? nil:true
-                default:v=Cell(v.raw)
+                default:v=v.styled(like:Cell())
                 }
             }
         }
@@ -64,8 +64,9 @@ extension Editor {
         let freeze=menu("冻结",["冻结首行","冻结首列","冻结首行与首列","取消冻结"]){e,i in
             e.modify{s in s.geometry.freezeRow=i==0 || i==2;s.geometry.freezeCol=i==1 || i==2}
         }
-        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽"]){e,i in
-            if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
+        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽"]){e,i in
+            if i>=6{e.fit(i==6,i==6 ? e.grid.rows:e.grid.cols)}
+            else if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
             else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}
         }
         let bar=stack([fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
@@ -75,7 +76,8 @@ extension Editor {
         query.placeholderString="查找文字或公式";replacement.placeholderString="替换为"
         for f in [query,replacement]{f.widthAnchor.constraint(equalToConstant:165).isActive=true}
         query.target=self;query.action=#selector(nextMatch)
-        let bar=stack([query,replacement,Button("上一处"){[weak self] in self?.find(-1)},Button("下一处"){[weak self] in self?.find(1)},Button("替换"){[weak self] in self?.replace(false)},Button("全部替换"){[weak self] in self?.replace(true)},Button("完成"){[weak self] in self?.toggleFind(false)}])
+        findScope.addItems(withTitles:["当前工作表","整个工作簿"])
+        let bar=stack([findScope,query,replacement,Button("上一处"){[weak self] in self?.find(-1)},Button("下一处"){[weak self] in self?.find(1)},Button("替换"){[weak self] in self?.replace(false)},Button("全部替换"){[weak self] in self?.replace(true)},Button("完成"){[weak self] in self?.toggleFind(false)}])
         bar.isHidden=true;findRow=bar;return bar
     }
     func toggleFind(_ show:Bool=true){
@@ -83,24 +85,42 @@ extension Editor {
         if show{query.selectText(nil)}
     }
     @objc func nextMatch(){find(1)}
+    func hits()->[(Int,String)]{
+        let all=findScope.indexOfSelectedItem==1
+        let indices=all ? Array(book.sheets.indices):[index]
+        return indices.flatMap{i in
+            book.sheets[i].matches(query.stringValue).compactMap{k -> (Int,String)? in
+                if !all,state.hidden.contains(pos(k)!.0){return nil}
+                return (i,k)
+            }
+        }
+    }
     func find(_ d:Int){
-        let matches=sheet.matches(query.stringValue).filter{!state.hidden.contains(pos($0)!.0)}
-        guard !matches.isEmpty else{status.stringValue="当前工作表中无匹配内容";return}
-        let n=matches.count
-        let i=matches.firstIndex(of:grid.key).map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
-        if let (a,b)=pos(matches[i]){grid.select(a,b);status.stringValue="第 \(i+1) 处，共 \(n) 处 · \(grid.key)"}
+        let list=hits(),n=list.count
+        guard n>0 else{status.stringValue="未找到匹配内容";return}
+        let i=list.firstIndex{$0.0==index && $0.1==grid.key}.map{($0+n+d)%n} ?? (d==1 ? 0:n-1)
+        let (target,k)=list[i]
+        if let (r,c)=pos(k){
+            if target != index || state.hidden.contains(r){state.reset();index=target;refresh()}
+            grid.select(r,c);status.stringValue="第 \(i+1) 处，共 \(n) 处 · \(sheet.name) · \(k)"
+        }
     }
     func replace(_ all:Bool){
         let q=query.stringValue,to=replacement.stringValue
-        let keys=sheet.matches(q).filter{!state.hidden.contains(pos($0)!.0)}
-        guard !keys.isEmpty else{find(1);return}
-        if !all && !keys.contains(grid.key){find(1);return}
-        if all && alert("替换当前表中 \(keys.count) 个单元格？","将修改原始文字，包括匹配的公式。",["取消","替换"]) != 1{return}
-        modify{s in
-            for k in all ? keys:[grid.key]{
-                if var v=s.cells[k]{v.raw=v.raw.replacingOccurrences(of:q,with:to,options:.caseInsensitive);s.set(k,v)}
-            }
+        let list=hits()
+        guard !list.isEmpty else{find(1);return}
+        if !all && !list.contains(where:{$0.0==index && $0.1==grid.key}){find(1);return}
+        let selection=all ? list:[(index,grid.key)]
+        let affected=Set(selection.map{$0.0})
+        let hint=findScope.indexOfSelectedItem==1 ? "包括公式和筛选隐藏的记录。":"包括匹配的公式。"
+        if all && alert("替换 \(affected.count) 张表中的 \(list.count) 个单元格？",hint,["取消","替换"]) != 1{return}
+        var b=book
+        for (i,k) in selection{
+            if var v=b.sheets[i].cells[k]{v.raw=v.raw.replacingOccurrences(of:q,with:to,options:.caseInsensitive);b.sheets[i].set(k,v)}
         }
-        if !all{find(1)}else{status.stringValue="已处理 \(keys.count) 个单元格"}
+        do{for i in affected{try b.sheets[i].validChanges(from:book.sheets[i])}}
+        catch{_=alert("替换已取消",error.localizedDescription);return}
+        change(b,index)
+        if !all{find(1)}else{status.stringValue="已处理 \(list.count) 个单元格"}
     }
 }
