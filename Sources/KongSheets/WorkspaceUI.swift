@@ -26,6 +26,14 @@ extension Editor{
         if let p=v as? Choices{return p.item(at:0)?.title ?? ""}
         return (v as? Button)?.title ?? ""
     }
+    func orderedTools(_ i:Int)->[NSView]{
+        let order=defaults.stringArray(forKey:"toolOrder"+String(i)) ?? []
+        func rank(_ v:NSView)->Int{
+            let name=toolName(v)
+            return name.isEmpty ? -1:(order.firstIndex(of:name) ?? order.count)
+        }
+        return toolItems[i].sorted{rank($0)<rank($1)}
+    }
     func customize(){
         let hidden=Set(defaults.stringArray(forKey:"overflowTools") ?? [])
         let names=toolItems.flatMap{$0}.map(toolName).filter{!$0.isEmpty}
@@ -38,8 +46,19 @@ extension Editor{
             for b in row{b.widthAnchor.constraint(equalToConstant:90).isActive=true}
             views.append(stack(row))
         }
-        let response=dialog("自定义双排工具栏","勾选的工具优先显示，其他工具收进「更多」。",views,"保存",extra:"恢复默认")
+        let orders=toolItems.indices.map{popup(orderedTools($0).map(toolName).filter{!$0.isEmpty})}
+        for (i,list) in orders.enumerated(){
+            func move(_ step:Int){
+                var names=list.itemTitles
+                let n=list.indexOfSelectedItem
+                guard names.indices.contains(n),names.indices.contains(n+step) else{return}
+                names.swapAt(n,n+step);list.removeAllItems();list.addItems(withTitles:names);list.selectItem(at:n+step)
+            }
+            views.append(stack([label(i==0 ? "第一排":"第二排"),list,Button("向左"){move(-1)},Button("向右"){move(1)}]))
+        }
+        let response=dialog("自定义双排工具栏","取消勾选可收进「更多」。在下方选中工具后调整位置，展开列表可查看顺序。",views,"保存",extra:"恢复默认")
         guard response==0 || response==2 else{return}
+        for (i,list) in orders.enumerated(){defaults.set(response==2 ? []:list.itemTitles,forKey:"toolOrder"+String(i))}
         defaults.set(response==2 ? []:checks.filter{$0.state == .off}.map{$0.title},forKey:"overflowTools")
         arrangeTools()
     }
@@ -49,7 +68,7 @@ extension Editor{
         for (i,row) in toolRows.enumerated(){
             let menu=NSMenu()
             var room=window.contentLayoutRect.width-132,shown=[NSView]()
-            for v in toolItems[i]{
+            for v in orderedTools(i){
                 let name=toolName(v)
                 if let p=v as? Choices,let symbol=symbols[name]{
                     p.item(at:0)?.image=NSImage(systemSymbolName:symbol,accessibilityDescription:name)

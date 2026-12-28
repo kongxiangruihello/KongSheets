@@ -33,7 +33,11 @@ extension App{
         second.clean();closeTab(second)
         Storage.queue.sync{}
         guard editor===first,first.dirty,FileManager.default.fileExists(atPath:first.draftURL.path),!FileManager.default.fileExists(atPath:second.draftURL.path) else{throw Failure("closing tab removed another draft")}
-        first.clean()
+        first.pending?.cancel();first.backup();Storage.queue.sync{}
+        documents=[];editor=nil
+        try restoreDraft(first.draftURL)
+        guard let recovered=editor,recovered.dirty,recovered.destination==nil,recovered.original==url,recovered.sheet.cells["A1"]?.raw=="甲",owns(url,except:recovered) else{throw Failure("draft restoration")}
+        recovered.clean()
         print("Session checks passed: independent documents, recovery, history, save conflicts, home, focus, zoom and close")
     }
 }

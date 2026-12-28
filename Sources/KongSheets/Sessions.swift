@@ -56,8 +56,9 @@ extension Editor{
     func clean(){
         dirty=false;pending?.cancel()
         if app.editor===self{window.isDocumentEdited=false}
-        let path=draftURL
-        Storage.queue.sync{try? FileManager.default.removeItem(at:path)}
+        let paths=[draftURL,legacyDraft].compactMap{$0}
+        Storage.queue.sync{for path in paths{try? FileManager.default.removeItem(at:path)}}
+        legacyDraft=nil
         app.refreshTabs()
     }
     func restoreVersion(){
@@ -79,7 +80,7 @@ extension App{
     }
     func activate(_ e:Editor){
         if editor !== e{suspend()}
-        editor=e;w.contentView=e.page;w.title=e.title;w.isDocumentEdited=e.dirty
+        editor=e;if w.contentView !== e.page{w.contentView=e.page};w.title=e.title;w.isDocumentEdited=e.dirty
         refreshTabs();e.setFocusMode(focus);w.makeFirstResponder(e.grid)
         w.makeKeyAndOrderFront(nil)
     }
@@ -135,6 +136,18 @@ extension App{
     func owns(_ path:URL,except e:Editor?=nil)->Bool{
         documents.contains{Storage.same($0.original,path) || ($0 !== e && Storage.same($0.destination,path))}
     }
+    func restoreDraft(_ u:URL)throws{
+        let data=try Data(contentsOf:u)
+        if u==Storage.root.appendingPathComponent("draft.json"){
+            start(try JSONDecoder().decode(Book.self,from:data),"旧版草稿 · 恢复副本",recover:true)
+            editor?.legacyDraft=u
+        }else{
+            let record=try JSONDecoder().decode(Draft.self,from:data)
+            let title=record.title.hasSuffix(" · 恢复副本") ? record.title:record.title+" · 恢复副本"
+            start(record.book,title,recover:true,draft:u)
+            editor?.original=record.source ?? record.destination
+        }
+    }
     func historyButtons(_ body:NSStackView){
         if !documents.isEmpty{
             body.addArrangedSubview(label("正在编辑 · \(documents.count)",15))
@@ -146,14 +159,10 @@ extension App{
         var entries=Storage.files(Storage.drafts,"json")
         let legacy=Storage.root.appendingPathComponent("draft.json")
         if FileManager.default.fileExists(atPath:legacy.path){entries.append(legacy)}
-        for u in entries where !documents.contains(where:{$0.draftURL==u}){
+        for u in entries where !documents.contains(where:{$0.draftURL==u || $0.legacyDraft==u}){
             let name=u==legacy ? "旧版草稿":String(u.deletingPathExtension().lastPathComponent.dropFirst(37))
             let b=Button("恢复 · "+name+"   "+Storage.date(u).formatted(date:.numeric,time:.shortened)){[weak self] in
-                do{
-                    let data=try Data(contentsOf:u)
-                    let book=u==legacy ? try JSONDecoder().decode(Book.self,from:data):try JSONDecoder().decode(Draft.self,from:data).book
-                    self?.start(book,name+" · 恢复副本",recover:true,draft:u)
-                }catch{_=alert("无法恢复，原草稿仍然保留",error.localizedDescription)}
+                do{try self?.restoreDraft(u)}catch{_=alert("无法恢复，原草稿仍然保留",error.localizedDescription)}
             }
             body.addArrangedSubview(b)
         }

@@ -46,6 +46,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     var pending:DispatchWorkItem?
     var title="",original:URL?
     var page:NSView!
+    var legacyDraft:URL?
     var draftURL=Storage.drafts
     let documentTabs=NSStackView()
     var toolRows=[NSStackView](),toolItems=[[NSView]]()
@@ -247,10 +248,11 @@ final class Editor:NSObject,NSTextFieldDelegate {
         var u=destination
         if other || u==nil {
             let panel=NSSavePanel();panel.nameFieldStringValue=window.title+" 副本.xlsx"
-            guard panel.runModal() == .OK,let path=panel.url,path.pathExtension.lowercased()=="xlsx",!app.owns(path,except:self) else{return false}
+            guard panel.runModal() == .OK,let path=panel.url,path.pathExtension.lowercased()=="xlsx" else{return false}
             u=path
         }
         guard let path=u else{return false}
+        guard !app.owns(path,except:self) else{_=alert("文件正在其他标签页中使用，请另存为新文件。");return false}
         let snapshot=book
         do{try workbookTask("正在保存并回读校验…"){try Storage.write(snapshot,to:path)};destination=path;title=path.deletingPathExtension().lastPathComponent;window.title=title;clean();app.recent(path);return true}
         catch{_=alert("保存失败",error.localizedDescription);return false}

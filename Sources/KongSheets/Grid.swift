@@ -258,7 +258,7 @@ final class Grid:NSView {
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
         switch e.keyCode {
-        case 53:extra=[];seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
+        case 53:if app.focus{app.focusMode(nil)};extra=[];seed=nil;extensionArea=nil;painting=false;needsDisplay=true;if owner.brush != nil{owner.paintStyle()}
         case 123:select(y,x-1,ext)
         case 124:select(y,ext ? x+1:span(r,c).right+1,ext)
         case 125:select(ext ? y+1:span(r,c).bottom+1,x,ext)

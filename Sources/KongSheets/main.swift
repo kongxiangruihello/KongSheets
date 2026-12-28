@@ -173,8 +173,8 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if let u=url{recent(u)}
     }
     func openFile(){
-        let p=NSOpenPanel();p.allowedContentTypes=[UTType(filenameExtension:"xlsx")!, .commaSeparatedText]
-        if p.runModal() == .OK,let u=p.url{open(u)}
+        let p=NSOpenPanel();p.allowsMultipleSelection=true;p.allowedContentTypes=[UTType(filenameExtension:"xlsx")!, .commaSeparatedText]
+        if p.runModal() == .OK{for u in p.urls{open(u)}}
     }
     func open(_ u:URL){
         if let d=documents.first(where:{Storage.same($0.original,u) || Storage.same($0.destination,u)}){activate(d);return}
@@ -183,6 +183,9 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         }catch{_=alert("无法打开",error.localizedDescription)}
     }
     func application(_ sender:NSApplication,open urls:[URL]){for u in urls{open(u)}}
+    func applicationDidResignActive(_ notification:Notification){
+        if !CommandLine.arguments.contains("--smoke-test"),let current=editor,current.dirty{current.pending?.cancel();current.backup()}
+    }
     func windowShouldClose(_ sender:NSWindow)->Bool{closeAll()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{closeAll() ? .terminateNow:.terminateCancel}
