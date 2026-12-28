@@ -58,7 +58,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         let safe=String(name.prefix(42)).replacingOccurrences(of:"/",with:"-")
         draftURL=Storage.drafts.appendingPathComponent(UUID().uuidString+"-"+safe+".json")
         w.title=name;undo.levelsOfUndo=40
-        grid.owner=self;grid.resizeGrid()
+        grid.owner=self
         let scroll=NSScrollView()
         viewport=scroll;scroll.allowsMagnification=true;scroll.minMagnification=0.5;scroll.maxMagnification=2.5
         scroll.hasHorizontalScroller=true;scroll.hasVerticalScroller=true;scroll.documentView=grid
@@ -115,7 +115,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     func refresh(_ changed:String?=nil){
         if let key=changed{calc.update(book,sheet:index,key:key)}
         else{calc=Calculator(book,index)}
-        updateFilter();grid.resizeGrid();grid.needsDisplay=true
+        updateFilter();grid.resizeGrid(changed);grid.needsDisplay=true
         if sheet.geometry.hiddenRows.contains(grid.r) || sheet.geometry.hiddenCols.contains(grid.c){grid.select(grid.r,grid.c)}
         info();syncPlots();syncPictures()
         if changed != nil{return}
@@ -170,13 +170,13 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func edit(_ value:String?){grid.begin(value)}
     func controlTextDidChange(_ obj:Notification){
-        if (obj.object as? NSTextField) === grid.inline{formula.stringValue=grid.inline.stringValue}
+        if (obj.object as? NSTextField) === grid.inline{formula.stringValue=grid.inline.stringValue;grid.positionEditor()}
         showHelp(field)
     }
     func control(_ control:NSControl,textView:NSTextView,doCommandBy command:Selector)->Bool{
         if command == #selector(NSResponder.insertTab(_:)),complete(textView){return true}
-        if command == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),control === formula{
-            assistant.height?.constant=82
+        if command == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) || command == #selector(NSResponder.insertLineBreak(_:)){
+            if control === formula{assistant.height?.constant=82}
             textView.insertText("\n",replacementRange:textView.selectedRange());return true
         }
         if command == #selector(NSResponder.cancelOperation(_:)){
@@ -201,7 +201,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     func commit(){
         var v=sheet.cells[grid.key] ?? Cell()
         guard v.raw != formula.stringValue else{return}
-        v.raw=formula.stringValue;var b=book;b.sheets[index].set(grid.key,v);change(b,index,grid.key)
+        v.raw=formula.stringValue;if v.raw.rangeOfCharacter(from:.newlines) != nil{v.wrap=true};var b=book;b.sheets[index].set(grid.key,v);change(b,index,grid.key)
     }
     func apply(_ f:(Cell)->Cell){
         guard grid.blocks.reduce(0,{$0+($1.right-$1.left+1)*($1.bottom-$1.top+1)})<=100000 else{_=alert("请分批操作，每次最多 10 万格");return}

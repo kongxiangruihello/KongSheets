@@ -12,9 +12,13 @@ enum PrintRenderer{
     private struct Batch{
         let index:Int,plan:PagePlan,charts:[Plot],pictures:[SheetPicture]
     }
-    static func make(_ book:Book,_ indices:[Int],charts:Bool=true)throws->PrintResult{
+    static func make(_ source:Book,_ indices:[Int],charts:Bool=true)throws->PrintResult{
+        var book=source
         var items=[Batch](),total=0,smallest=1.0
         for i in indices where book.sheets[i].visibility==nil{
+            var rows=TextRows()
+            let layout=rows.layout(book.sheets[i],Calculator(book,i),printing:true)
+            book.sheets[i].geometry=layout
             let sheet=book.sheets[i],p=sheet.printing ?? PrintLayout()
             let plan=try PagePlan(sheet,p)
             let plots=charts ? (sheet.charts ?? []).filter{plot in
@@ -118,9 +122,9 @@ enum PrintRenderer{
                 if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
                 let para=NSMutableParagraphStyle()
                 para.alignment=cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(raw) != nil) ? .right:.left
-                para.lineBreakMode=cell.wrap==true ? .byCharWrapping:.byTruncatingTail
+                para.lineBreakMode=cell.multiline(raw) ? .byCharWrapping:.byTruncatingTail
                 let value=cell.attributed(cell.formatted(raw),font,tint(cell.ink) ?? NSColor.black,para)
-                let top=cell.wrap==true ? 1:max(0,(h-size*1.35)/2)
+                let top=cell.multiline(raw) ? 1:max(0,(h-size*1.35)/2)
                 value.draw(in:NSRect(x:x+3+inset,y:y+top,width:w-6-inset,height:h-top))
             }
             y+=rowHeight[i]

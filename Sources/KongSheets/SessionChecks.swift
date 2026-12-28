@@ -37,7 +37,43 @@ extension App{
         documents=[];editor=nil
         try restoreDraft(first.draftURL)
         guard let recovered=editor,recovered.dirty,recovered.destination==nil,recovered.original==url,recovered.sheet.cells["A1"]?.raw=="甲",owns(url,except:recovered) else{throw Failure("draft restoration")}
+        try recovered.testMultiline()
         recovered.clean()
         print("Session checks passed: independent documents, recovery, history, save conflicts, home, focus, zoom and close")
+    }
+}
+
+extension Editor{
+    func testMultiline()throws{
+        change(Book(),0);grid.select(0,0)
+        let area=Span(0,0,0,0)
+        let initial=grid.box(area).height
+        edit(nil)
+        guard let field=grid.inline.currentEditor() as? NSTextView else{throw Failure("multiline editor")}
+        field.insertText("第一行",replacementRange:field.selectedRange())
+        _=control(grid.inline,textView:field,doCommandBy:#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+        field.insertText("第二行\nEND987",replacementRange:field.selectedRange())
+        guard grid.inline.frame.height>initial else{throw Failure("live multiline height")}
+        window.makeFirstResponder(grid);commit()
+        let raw="第一行\n第二行\nEND987"
+        guard sheet.cells["A1"]?.raw==raw,sheet.cells["A1"]?.wrap==true,grid.box(area).height>initial,
+              grid.box(Span(1,0,1,0)).minY==grid.box(area).maxY else{throw Failure("multiline grid")}
+        let u=Storage.root.appendingPathComponent("lines.xlsx")
+        try book.write(u)
+        let reopened=try Book.read(u)
+        change(reopened,0)
+        guard sheet.cells["A1"]?.raw==raw,grid.box(area).height>initial else{throw Failure("XLSX multiline round trip")}
+        let pdf=try PrintRenderer.make(book,[0])
+        guard pdf.document.string?.contains("END987")==true else{throw Failure("PDF lost last line")}
+        modify{$0.set("A1",Cell("one\ntwo\nthree"));$0.geometry.heights[0]=21}
+        guard grid.box(area).height>initial,sheet.geometry.heights[0]==21 else{throw Failure("legacy hard breaks")}
+        var wrapped=Cell("自动换行之后仍应完整显示最后一行内容");wrapped.wrap=true;wrapped.size=16
+        modify{$0.set("A1",wrapped);$0.geometry.widths[0]=60}
+        let narrow=grid.box(area).height
+        modify{$0.geometry.widths[0]=480}
+        guard narrow>grid.box(area).height else{throw Failure("width reflow")}
+        formula.stringValue="1";commit()
+        guard grid.box(area).height<narrow else{throw Failure("shortened text")}
+        print("Multiline verified: inline entry, last line in PDF, XLSX reopen, legacy breaks and column reflow")
     }
 }

@@ -44,6 +44,7 @@ final class Grid:NSView {
     private var h=Axis(52,120,256),v=Axis(28,28,100000)
     private var model=Layout()
     private var filteredRows=Set<Int>()
+    private var dragHeight=[Int:Int]()
     private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
     private var seed:Span?,extensionArea:Span?
     private var painting=false
@@ -54,8 +55,9 @@ final class Grid:NSView {
     var inline=NSTextField()
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
-    func resizeGrid(){
-        let m=owner.sheet.geometry
+    private var textRows=TextRows()
+    func resizeGrid(_ changed:String?=nil){
+        let m=textRows.layout(owner.sheet,owner.calc,changed:changed)
         if h.stops.isEmpty || model.widths != m.widths || model.hiddenCols != m.hiddenCols{
             var sizes=m.widths;for c in m.hiddenCols{sizes[c]=0};h.update(sizes)
         }
@@ -100,11 +102,21 @@ final class Grid:NSView {
         scrollToVisible(target);needsDisplay=true;owner.info()
     }
     func positionEditor(){
-        if inline.superview != nil{inline.frame=box(span(r,c)).insetBy(dx:1,dy:1)}
+        guard inline.superview != nil else{return}
+        var rect=box(span(r,c)).insetBy(dx:1,dy:1)
+        let value=inline.currentEditor()?.string ?? inline.stringValue
+        if !value.isEmpty{
+            let text=(value+" ") as NSString
+            let bounds=text.boundingRect(with:NSSize(width:max(1,rect.width-10),height:CGFloat.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading],attributes:[.font:NSFont.systemFont(ofSize:14)])
+            rect.size.height=max(rect.height,ceil(bounds.height)+10)
+        }
+        if inline.frame != rect{inline.frame=rect}
     }
     func begin(_ text:String?){
         inline.stringValue=text ?? owner.formula.stringValue
         inline.font = .systemFont(ofSize:14);inline.delegate=nil;inline.isEditable=true;inline.isSelectable=true;inline.focusRingType = .none
+        inline.usesSingleLineMode=false;inline.maximumNumberOfLines=0
+        inline.lineBreakMode = .byCharWrapping;inline.cell?.wraps=true;inline.cell?.isScrollable=false
         inline.isBordered=true;inline.isBezeled=false
         if inline.superview == nil{addSubview(inline)}
         positionEditor()
@@ -129,17 +141,15 @@ final class Grid:NSView {
             let frame=NSBezierPath(rect:b);frame.lineWidth=cell.border==true ? 1.5:0.6;frame.stroke()
             cell.drawEdges(b)
             if value.isEmpty{return}
-            let p=NSMutableParagraphStyle();p.lineBreakMode = cell.wrap==true ? .byCharWrapping:.byTruncatingTail
+            let p=NSMutableParagraphStyle();p.lineBreakMode = cell.multiline(value) ? .byCharWrapping:.byTruncatingTail
             p.alignment=header || cell.alignment=="center" ? .center:cell.alignment=="right" || (cell.alignment==nil && Double(value) != nil) ? .right:.left
             let size=header ? CGFloat(11):CGFloat(cell.size ?? 12)
-            var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
-            if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}
-            if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
+            let font=cell.gridFont(size)
             let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil && mark?.type != "colorScale" ? .labelColor:.black))
             let text=cell.formatted(value)
             var content=b.divided(atDistance:min(inset,b.width),from:.minXEdge).remainder.insetBy(dx:5,dy:2)
             guard content.width>0,content.height>0 else{return}
-            if cell.wrap != true{
+            if !cell.multiline(value){
                 let gap=max(0,content.height-size*1.4)
                 content.origin.y+=cell.vertical=="top" ? 0:cell.vertical=="bottom" ? gap:gap/2
                 content.size.height-=gap
@@ -239,7 +249,7 @@ final class Grid:NSView {
         }
         if let d=drag{
             let n=d.initial+Int((d.row ? p.y:p.x)-d.origin)
-            if d.row{model.heights[d.i]=max(20,min(400,n));var sizes=model.heights;for row in filteredRows{sizes[row]=0};v.update(sizes)}
+            if d.row{model.heights[d.i]=max(20,min(400,n));dragHeight[d.i]=model.heights[d.i];var sizes=model.heights;for row in filteredRows{sizes[row]=0};v.update(sizes)}
             else{model.widths[d.i]=max(38,min(700,n));var widths=model.widths;for c in model.hiddenCols{widths[c]=0};h.update(widths)}
             needsDisplay=true;return
         }
@@ -253,7 +263,7 @@ final class Grid:NSView {
             if let a=a,a != source{let across=a.right>source.right;owner.dragFill(source,across ? a.right:a.bottom,across)}
             return
         }
-        if drag != nil{drag=nil;let l=model;owner.modify{$0.geometry=l}}
+        if drag != nil{drag=nil;var l=model;l.heights=owner.sheet.geometry.heights.merging(dragHeight){_,new in new};dragHeight=[:];owner.modify{$0.geometry=l}}
     }
     override func keyDown(with e:NSEvent){
         let ext=e.modifierFlags.contains(.shift)
