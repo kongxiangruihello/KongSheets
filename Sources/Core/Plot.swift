@@ -1,13 +1,17 @@
 import Foundation
 
 public enum PlotKind:String, Codable,CaseIterable {
-    case column="柱状图",bar="条形图",line="折线图",pie="饼图",ring="环形图",area="面积图",scatter="散点图",radar="雷达图",combo="柱线组合图"
+    case column="柱状图",bar="条形图",line="折线图",pie="饼图",ring="环形图",area="面积图",scatter="散点图",radar="雷达图",combo="柱线组合图",stacked="堆积柱状图",percent="百分比堆积柱状图"
+    public var stackedBars:Bool{self == .stacked || self == .percent}
+    public var supportsTrend:Bool{self == .scatter || self == .line}
     public var round:Bool{self == .pie || self == .ring}
 }
 public enum Palette:String,Codable,CaseIterable {
-    case jade="青绿山水",blue="学术蓝",earth="敦煌",ink="期刊灰阶"
+    case jade="青绿山水",blue="学术蓝",earth="敦煌",ink="期刊灰阶",printBlue="靛蓝与赭石",contrast="高辨识配色"
     public var colors:[String]{
         switch self{
+        case .printBlue:return ["193959","B45D36","407D79","74527B","AD9243","446FA2","8F4347","537042"]
+        case .contrast:return ["0072B2","D55E00","009E73","CC79A7","E69F00","56B4E9","282828","8A6324"]
         case .jade:return ["176856","DA8544","4274AC","A84A58","6D9E77","786099","C4A236","268E9E"]
         case .blue:return ["234D83","2E95AF","DA7737","8A5195","47815C","AD4C64","6969C5","8E7924"]
         case .earth:return ["9F3F28","1C716F","DEA439","3D5D84","AD6687","977147","739058","BC6C34"]
@@ -18,6 +22,8 @@ public enum Palette:String,Codable,CaseIterable {
 public struct Plot:Codable,Equatable {
     public var id=UUID(),title:String,kind:PlotKind,source:Span
     public var histogram:Bool?
+    public var xTitle:String?,yTitle:String?,trend:Bool?,hideGrid:Bool?
+    public var legendTop:Bool?
     public var theme=Palette.jade,legend=true,labels=false,header=true
     public var x=100.0,y=100.0,width=600.0,height=370.0
     public init(_ source:Span,_ kind:PlotKind,_ title:String){
@@ -48,7 +54,7 @@ public struct Plot:Codable,Equatable {
         if kind.round && first != a.right{throw Failure("饼图和环形图请只选择一组数值及其分类。")}
         let n=a.bottom-start+1
         if (kind.round && n>16) || (kind == .radar && !(3...20).contains(n)){throw Failure("饼图和环形图最多 16 项，雷达图需要 3 至 20 项。")}
-        if [.bar,.column,.combo].contains(kind) && n>150{throw Failure("柱形图最多 150 个分类，请缩小范围或使用折线图。")}
+        if [.bar,.column,.combo,.stacked,.percent].contains(kind) && n>150{throw Failure("柱形图最多 150 个分类，请缩小范围或使用折线图。")}
         var keys=[String](),series=[String](),values=[[Double]]()
         for row in start...a.bottom{
             let label=hasKeys ? calc.display(address(row,a.left)):String(row-start+1)
@@ -62,13 +68,15 @@ public struct Plot:Codable,Equatable {
             for row in start...a.bottom{
                 let k=address(row,c)
                 guard let x=Double(calc.display(k)),x.isFinite,abs(x)<1e100 else{throw Failure("\(k) 为空或不是有效数字，请检查数据或修改范围。")}
-                if (kind.round || kind == .radar) && x<0{throw Failure("此图表不支持负数，请改用柱状图。")}
+                if (kind.round || kind == .radar || kind == .percent) && x<0{throw Failure("此图表不支持负数，请改用柱状图。")}
                 nums.append(x)
             }
             values.append(nums)
         }
         if kind.round && values[0].reduce(0,+)<=0{throw Failure("总量必须大于零。")}
-        return PlotData(keys:keys,series:series,values:values)
+        let result=PlotData(keys:keys,series:series,values:values)
+        if trend==true && kind.supportsTrend && result.fit(kind)==nil{throw Failure("趋势线需要至少两个不同的 X 值。")}
+        return result
     }
 }
 public struct PlotData {
@@ -77,5 +85,60 @@ public struct PlotData {
         var lines=[(["分类"]+series).joined(separator:"\t")]
         for i in keys.indices{lines.append(([keys[i]]+values.map{number($0[i])}).joined(separator:"\t"))}
         return lines.joined(separator:"\n")
+    }
+}
+
+public struct LinearFit{
+    public let slope:Double,intercept:Double,r2:Double?,low:Double,high:Double
+    public func prediction(_ x:Double)->Double{slope*x+intercept}
+    public var summary:String{
+        let line=String(format:"y = %.6g x %@ %.6g",slope,intercept<0 ? "−":"+",abs(intercept))
+        return line+"     R² = "+(r2.map{String(format:"%.5g",$0)} ?? "未定义")
+    }
+}
+public extension PlotData{
+    func fit(_ kind:PlotKind)->LinearFit?{
+        guard kind.supportsTrend,let y=values.first,y.count>=2 else{return nil}
+        let x=kind == .scatter ? keys.compactMap{Double($0)}:y.indices.map{Double($0+1)}
+        guard x.count==y.count else{return nil}
+        var mx=0.0,my=0.0,xx=0.0,yy=0.0,xy=0.0
+        for i in y.indices{
+            let dx=x[i]-mx,dy=y[i]-my,n=Double(i+1)
+            mx+=dx/n;my+=dy/n
+            xx+=dx*(x[i]-mx);yy+=dy*(y[i]-my);xy+=dx*(y[i]-my)
+        }
+        guard xx>0 else{return nil}
+        let slope=xy/xx,b=my-slope*mx
+        guard slope.isFinite,b.isFinite else{return nil}
+        let r=yy>0 ? xy/sqrt(xx)/sqrt(yy):0
+        return LinearFit(slope:slope,intercept:b,r2:yy>0 ? min(1,r*r):nil,low:x.min()!,high:x.max()!)
+    }
+    func stack(_ percent:Bool)->[[Double]]{
+        guard percent else{return values}
+        var out=values
+        for i in keys.indices{
+            let total=values.reduce(0.0){$0+$1[i]}
+            for j in values.indices{out[j][i]=total>0 ? values[j][i]/total*100:0}
+        }
+        return out
+    }
+}
+
+extension Plot{
+    public func regressionReport(_ calc:Calculator)throws->Sheet{
+        let data=try self.data(calc)
+        guard let fit=data.fit(kind) else{throw Failure("请选择折线图或散点图，且 X 至少有两个不同的数值。")}
+        var s=Sheet("线性回归")
+        s.reportRow(0,["来源",source.ref,"第一系列",data.series[0]])
+        s.reportRow(1,["斜率",number(fit.slope),"截距",number(fit.intercept)])
+        s.reportRow(2,["决定系数 R²",fit.r2.map(number) ?? "未定义","样本量",String(data.keys.count)])
+        s.reportRow(3,[kind == .scatter ? "X 值":"分类序号 X","观测值 Y","拟合值","残差"],accent:true)
+        for i in data.keys.indices{
+            let x=kind == .scatter ? Double(data.keys[i])!:Double(i+1)
+            let actual=data.values[0][i],predicted=fit.prediction(x)
+            s.reportRow(i+4,[number(x),number(actual),number(predicted),number(actual-predicted)])
+        }
+        for i in 1...3{s.geometry.widths[i]=158}
+        return s
     }
 }

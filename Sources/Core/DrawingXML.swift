@@ -19,6 +19,7 @@ extension Plot {
             var tag="",props=""
             switch k{
             case .column,.bar,.combo:tag="barChart";props="<c:barDir val='\(k == .bar ? "bar":"col")'/><c:grouping val='clustered'/>"
+            case .stacked,.percent:tag="barChart";props="<c:barDir val='col'/><c:grouping val='\(k == .stacked ? "stacked":"percentStacked")'/>"
             case .line:tag="lineChart";props="<c:grouping val='standard'/>"
             case .pie:tag="pieChart"
             case .ring:tag="doughnutChart"
@@ -34,6 +35,9 @@ extension Plot {
                 if k == .line || k == .radar{out+="<c:spPr><a:ln w='25400'>\(fill)</a:ln></c:spPr>"}
                 else if k == .scatter{out+="<c:marker><c:symbol val='circle'/><c:size val='6'/><c:spPr>\(fill)</c:spPr></c:marker>"}
                 else if !k.round{out+="<c:spPr>\(fill)</c:spPr>"}
+                if j==0 && trend==true && kind.supportsTrend{
+                    out+="<c:trendline><c:trendlineType val='linear'/><c:dispRSqr val='1'/><c:dispEq val='1'/></c:trendline>"
+                }
                 if a.left<a.right{
                     let key=k == .scatter ? "xVal":"cat",t=k == .scatter ? "numRef":"strRef"
                     out+="<c:\(key)><c:\(t)><c:f>\(ref(a.left))</c:f>"+cache(data?.keys ?? [],k == .scatter)+"</c:\(t)></c:\(key)>"
@@ -44,6 +48,7 @@ extension Plot {
             }
             if labels{out+="<c:dLbls><c:showVal val='1'/></c:dLbls>"}
             if k == .column && histogram==true{out+="<c:gapWidth val='0'/>"}
+            if k.stackedBars{out+="<c:overlap val='100'/>"}
             if k == .ring{out+="<c:holeSize val='56'/>"}
             if !k.round{out+="<c:axId val='101'/><c:axId val='102'/>"}
             return out+"</c:\(tag)>"
@@ -55,11 +60,14 @@ extension Plot {
             for axis in 0...1{
                 let tag=axis==0 && kind != .scatter ? "catAx":"valAx"
                 let side=(axis==0) != (kind == .bar) ? "b":"l"
-                chart+="<c:\(tag)><c:axId val='\(101+axis)'/><c:scaling><c:orientation val='minMax'/></c:scaling><c:axPos val='\(side)'/><c:crossAx val='\(102-axis)'/><c:crosses val='autoZero'/></c:\(tag)>"
+                let caption=(side=="b" ? xTitle:yTitle) ?? ""
+                var extras=axis==1 && hideGrid != true ? "<c:majorGridlines/>":""
+                if !caption.isEmpty{extras+="<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>\(xml(caption))</a:t></a:r></a:p></c:rich></c:tx></c:title>"}
+                chart+="<c:\(tag)><c:axId val='\(101+axis)'/><c:scaling><c:orientation val='minMax'/></c:scaling><c:axPos val='\(side)'/>\(extras)<c:crossAx val='\(102-axis)'/><c:crosses val='autoZero'/></c:\(tag)>"
             }
         }
         chart+="</c:plotArea>"
-        if legend{chart+="<c:legend><c:legendPos val='b'/></c:legend>"}
+        if legend{chart+="<c:legend><c:legendPos val='\(legendTop==true ? "t":"b")' /></c:legend>"}
         return chart+"<c:plotVisOnly val='0'/></c:chart></c:chartSpace>"
     }
 }

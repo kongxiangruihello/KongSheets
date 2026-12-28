@@ -19,9 +19,10 @@ extension Editor{
         guard before != after,calc.display("C3")=="75" else{throw Failure("chart did not follow updated formula")}
         var plots=[Plot]()
         for (i,kind) in PlotKind.allCases.enumerated(){
-            var p=view.plot;p.kind=kind;p.theme=Palette.allCases[i%4]
+            var p=view.plot;p.kind=kind;p.theme=Palette.allCases[i%Palette.allCases.count]
             p.title=kind.rawValue+" · 教学统计";p.labels=true
             p.source=Span(0,0,4,kind.round ? 1:2)
+            if kind == .scatter{p.trend=true;p.xTitle="年份";p.yTitle="人数";p.legendTop=true}
             p.x=120;p.y=50+Double(i)*400
             var copy=p;copy.id=UUID();plots.append(copy)
             view.sync(p)
@@ -33,11 +34,15 @@ extension Editor{
                 try bytes.write(to:folder.appendingPathComponent("plot\(i)."+ext))
             }
         }
+        let big=try view.output("png4")
+        try big.write(to:folder.appendingPathComponent("large.png"))
         for ext in ["docx","pptx"]{try view.output(ext).write(to:folder.appendingPathComponent("plot."+ext))}
         b=book;b.sheets[0].charts=plots
+        try b.sheets[0].addSparks(Span(1,1,4,2),at:1,4,byRow:true,bars:false,calc)
+        try b.sheets[0].addSparks(Span(1,1,4,2),at:6,0,byRow:false,bars:true,calc)
         let url=folder.appendingPathComponent("plots.xlsx")
         try b.write(url)
         guard try Book.read(url).sheets[0].charts==plots else{throw Failure("chart persistence")}
-        print("Chart checks: 9 types, automatic recalculation, 27 graphics, DOCX/PPTX snapshots, XLSX round trip")
+        print("Chart checks: 11 types, trendline, sparklines, automatic recalculation, 33 graphics, DOCX/PPTX snapshots, XLSX round trip")
     }
 }

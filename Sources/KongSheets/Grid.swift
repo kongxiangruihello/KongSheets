@@ -184,6 +184,7 @@ final class Grid:NSView {
             if let rule=owner.sheet.rules?.first(where:{$0.color != nil && $0.area.contains(row,column) && $0.matches(value)}){cell.fill=rule.color}
             if owner.state.flags.contains(k){cell.fill="FFCD82"}
             paint(b,value,cell,area.overlaps(m) || extra.contains(where:{$0.overlaps(m)}),false,Indicator(owner.sheet,owner.calc,row,column,value))
+            if value.isEmpty,let spark=owner.sheet.sparks?[k]{spark.draw(b,owner.calc)}
             if cell.note != nil{
                 let mark=NSBezierPath();mark.move(to:NSPoint(x:b.maxX-10,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY+10));mark.close()
                 NSColor.systemOrange.setFill();mark.fill()

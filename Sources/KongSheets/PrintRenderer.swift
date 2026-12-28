@@ -115,7 +115,7 @@ enum PrintRenderer{
                     let border=NSBezierPath(rect:rect);border.lineWidth=cell.border==true ? 0.7:0.35;border.stroke()
                 }
                 cell.drawEdges(rect)
-                if raw.isEmpty{continue}
+                if raw.isEmpty{sheet.sparks?[key]?.draw(rect,calc);continue}
                 let size=min(Double(cell.size ?? 12)*0.8,h*0.68)
                 var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
                 if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}

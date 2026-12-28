@@ -44,6 +44,7 @@ public struct PrintLayout:Codable,Equatable {
 extension Sheet {
     public var usedArea:Span{
         var row=0,column=0
+        for k in sparks?.keys ?? Dictionary<String,Sparkline>().keys{if let (r,c)=pos(k){row=max(row,r);column=max(column,c)}}
         for k in cells.keys{if let (r,c)=pos(k){row=max(row,r);column=max(column,c)}}
         for m in geometry.merges{row=max(row,m.bottom);column=max(column,m.right)}
         return Span(0,0,row,column)

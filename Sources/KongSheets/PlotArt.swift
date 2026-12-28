@@ -63,11 +63,12 @@ final class PlotArt {
         if plot.kind.round{pie()}
         else{
             let count=data.series.count
-            let footer=plot.legend ? (count>4 ? 79.0:53.0):14.0
+            let above=plot.legend && plot.legendTop==true && plot.kind != .radar
+            let footer=plot.legend && !above ? (count>4 ? 79.0:53.0):14.0
             if plot.legend{
                 let n=min(count,4),step=(w-76)/Double(n)
                 for (j,name) in data.series.enumerated(){
-                    let x=40+Double(j%4)*step,y=h-footer+23+Double(j/4)*25
+                    let x=40+Double(j%4)*step,y=(above ? 84:h-footer+23)+Double(j/4)*25
                     rect(x,y-5,14,10,palette[j]);text(name,x+22,y,14,-1,step-32,dark)
                 }
             }
@@ -129,10 +130,28 @@ final class PlotArt {
     private func cartesian(_ end:Double){
         let k=plot.kind,horizontal=k == .bar,scatter=k == .scatter
         let count=data.keys.count,series=data.series.count
-        let left=horizontal ? 130.0:92.0,right=w-47,top=95.0,bottom=end-42
-        let dx=right-left,dy=bottom-top,vs=data.values.flatMap{$0}
+        let above=plot.legend && plot.legendTop==true ? (series>4 ? 52.0:27.0):0
+        let fit=plot.trend==true ? data.fit(k):nil
+        let note=fit==nil ? 0.0:24.0
+        let left=horizontal ? 130.0:92.0,right=w-47,top=105.0+above+note+(fit != nil && plot.yTitle != nil ? 22.0:0.0)
+        let bottom=end-(plot.xTitle==nil ? 42.0:59.0)
+        if let fit=fit{text(data.series[0]+"   ·   "+fit.summary,32,80+above,13,-1,w-60,palette[0])}
+        if let title=plot.xTitle{text(title,(left+right)/2,bottom+44,14,0,w-110,dark)}
+        if let title=plot.yTitle{text(title,32,top-24,13,-1,w-65,dark)}
+        let values=data.stack(k == .percent)
+        let dx=right-left,dy=bottom-top
+        var vs=values.flatMap{$0}
+        if k.stackedBars{
+            vs=[]
+            for i in data.keys.indices{
+                vs.append(values.reduce(0.0){$0+max(0,$1[i])})
+                vs.append(values.reduce(0.0){$0+min(0,$1[i])})
+            }
+        }
+        if let fit=fit{vs += [fit.prediction(fit.low),fit.prediction(fit.high)]}
         let lo=min(0,vs.min() ?? 0)
         var hi=max(0,vs.max() ?? 0)
+        if k == .percent{hi=100}
         if hi==lo{hi=1}
         let axis=horizontal ? dx:dy
         func scaled(_ v:Double)->Double{(v-lo)/(hi-lo)*axis}
@@ -148,12 +167,12 @@ final class PlotArt {
             let fraction=Double(i)/4,n=lo+(hi-lo)*fraction
             if horizontal{
                 let x=left+dx*fraction
-                path([Point(x:x,y:top),Point(x:x,y:bottom)],rule)
+                if plot.hideGrid != true{path([Point(x:x,y:top),Point(x:x,y:bottom)],rule)}
                 text(tick(n),x,bottom+20)
             }else{
                 let y=bottom-dy*fraction
-                path([Point(x:left,y:y),Point(x:right,y:y)],rule)
-                text(tick(n),left-12,y,13,1,77)
+                if plot.hideGrid != true{path([Point(x:left,y:y),Point(x:right,y:y)],rule)}
+                text(tick(n)+(k == .percent ? "%":""),left-12,y,13,1,77)
                 if scatter{text(tick(xmin+(xmax-xmin)*fraction),left+dx*fraction,bottom+20)}
             }
         }
@@ -165,6 +184,32 @@ final class PlotArt {
                 let center=step*(Double(i)+0.5)
                 if horizontal{text(data.keys[i],left-12,top+center,13,1,106)}
                 else{text(data.keys[i],left+center,bottom+21,13,0,min(125,step*Double(every)-4))}
+            }
+        }
+        if k.stackedBars{
+            for i in data.keys.indices{
+                var plus=0.0,minus=0.0
+                let x=left+(Double(i)+0.5)*step
+                for j in values.indices{
+                    let value=values[j][i],start=value<0 ? minus:plus
+                    if value<0{minus+=value}else{plus+=value}
+                    let y=bottom-scaled(start),z=bottom-scaled(start+value)
+                    rect(x-step*0.34,min(y,z),step*0.68,abs(y-z),palette[j])
+                    if plot.labels && abs(y-z)>16 && step>48{
+                        let label=tick(value)+(k == .percent ? "%":"")
+                        rect(x-0.30*step,(y+z)/2-7,step*0.60,14,"FFFFFF")
+                        text(label,x,(y+z)/2,11,0,step*0.58,dark)
+                    }
+                }
+            }
+            return
+        }
+        if let fit=fit{
+            let x0=scatter ? left:left+step/2,x1=scatter ? right:right-step/2
+            let y0=bottom-scaled(fit.prediction(fit.low)),y1=bottom-scaled(fit.prediction(fit.high))
+            for i in stride(from:0,to:100,by:2){
+                let t=Double(i)/100,u=t+0.014
+                path([Point(x:x0+(x1-x0)*t,y:y0+(y1-y0)*t),Point(x:x0+(x1-x0)*u,y:y0+(y1-y0)*u)],palette[0],2)
             }
         }
         let bars=k == .combo ? series-1:series

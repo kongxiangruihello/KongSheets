@@ -36,7 +36,9 @@ struct ExcelCharts{
             if groups.count==2 && groups[0].localName=="barChart" && groups[1].localName=="lineChart"{kind = .combo}
             else if groups.count==1{
                 switch group.localName{
-                case "barChart":kind=attribute(child(group,"barDir"),"val")=="bar" ? .bar:.column
+                case "barChart":
+                    let mode=attribute(child(group,"grouping"),"val")
+                    kind=attribute(child(group,"barDir"),"val")=="bar" ? .bar:mode=="stacked" ? .stacked:mode=="percentStacked" ? .percent:.column
                 case "lineChart":kind = .line
                 case "areaChart":kind = .area
                 case "pieChart":kind = .pie
@@ -46,7 +48,7 @@ struct ExcelCharts{
                 default:continue
                 }
             }else{continue}
-            if ["stacked","percentStacked"].contains(attribute(child(group,"grouping"),"val")){continue}
+            if !kind.stackedBars && ["stacked","percentStacked"].contains(attribute(child(group,"grouping"),"val")){continue}
             func range(_ node:XMLNode?)->Span?{
                 let str=node?.stringValue ?? ""
                 guard let split=str.lastIndex(of:"!") else{return nil}

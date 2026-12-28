@@ -26,7 +26,7 @@ extension Book{
         for old in sheets where old.protected{
             guard let new=next.sheets.first(where:{$0.name==old.name}),
                   new.protection==old.protection,old.geometry==new.geometry,
-                  old.rules==new.rules,old.charts==new.charts,old.pictures==new.pictures else{
+                  old.sparks==new.sparks,old.rules==new.rules,old.charts==new.charts,old.pictures==new.pictures else{
                 throw Failure("请先解除「"+old.name+"」的工作表保护。")
             }
             func check(_ address:String)throws{

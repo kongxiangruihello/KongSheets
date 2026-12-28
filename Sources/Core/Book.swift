@@ -33,6 +33,7 @@ public struct Sheet:Codable {
     public var layout:Layout?
     public var rules:[DataRule]?
     public var charts:[Plot]?
+    public var sparks:[String:Sparkline]?
     public var printing:PrintLayout?
     public var cells=[String:Cell]()
     public init(_ name:String){self.name=name}
@@ -42,6 +43,7 @@ public struct Sheet:Codable {
         cells[k]=next == Cell() ? nil:next
     }
     public mutating func shift(rows:Bool,at i:Int,delta d:Int) throws {
+        if sparks != nil{throw Failure("请先移除迷你图再插删行列，避免引用错位。")}
         if !(rules ?? []).isEmpty{throw Failure("请先清除本表的验证和条件格式规则，避免插删后范围错位。")}
         // Block structural edits if a formula cannot be safely rewritten.
         let re=try NSRegularExpression(pattern:#"(?i)(?<![A-Z0-9_])(\$?)([A-Z]+)(\$?)([0-9]+)(?![A-Z0-9_(])"#)

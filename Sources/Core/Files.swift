@@ -144,7 +144,7 @@ extension Book {
                 protection=attrs
                 if attrs["password"] != nil || attrs["hashValue"] != nil{warnings.insert(s.name+" · 密码保护的工作表请在原软件中管理")}
             }
-            for (key,title) in [("autoFilter","自动筛选条件"),("oleObjects","嵌入对象"),("controls","表单控件"),("extLst","扩展功能")] where !kids(root.rootElement()!,key).isEmpty{warnings.insert(s.name+" · "+title)}
+            for (key,title) in [("autoFilter","自动筛选条件"),("oleObjects","嵌入对象"),("controls","表单控件")] where !kids(root.rootElement()!,key).isEmpty{warnings.insert(s.name+" · "+title)}
             s.printing=PrintLayout.load(root.rootElement()!,printNames,b.sheets.count)
             s.pivotSource=pivots[s.name]
             s.charts=charts[s.name]
@@ -183,6 +183,8 @@ extension Book {
             }
             if s.charts==nil{s.charts=ExcelCharts(doc:doc).load(path,root.rootElement()!,s)}
             try resolver.media(path,root.rootElement()!,&s,part,&warnings)
+            s.readSparks(root.rootElement()!)
+            if kids(root.rootElement()!,"extLst").contains(where:{kids($0,"ext").contains(where:{attr($0,"uri") != "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"})}){warnings.insert(s.name+" · 扩展功能")}
             s.protection=protection
             b.sheets.append(s)
         }
@@ -194,7 +196,7 @@ extension Book {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
         guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({
-            guard $0.protection==$1.protection,$0.visibility==$1.visibility,$0.pictures==$1.pictures,$0.name==$1.name else{return false}
+            guard $0.sparks==$1.sparks,$0.protection==$1.protection,$0.visibility==$1.visibility,$0.pictures==$1.pictures,$0.name==$1.name else{return false}
             return  $0.tabColor==$1.tabColor && $0.pivotSource==$1.pivotSource && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
@@ -275,7 +277,7 @@ extension Book {
             }
             var drawing=try saveDrawings(i,&types,binary,add)
             drawing += try s.writeNotes(i+1,&types,drawing,add)
-            try add("xl/"+path,body+"</sheetData>\(s.protectionXML)\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.hyperlinkXML)\(s.printing?.pageXML ?? "")\(drawing)</worksheet>")
+            try add("xl/"+path,body+"</sheetData>\(s.protectionXML)\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.hyperlinkXML)\(s.printing?.pageXML ?? "")\(drawing)\(s.sparkXML)</worksheet>")
         }
         try add("xl/kongsheets.xml",metadata+"</KongSheets>")
         try add("[Content_Types].xml",types+"</Types>")

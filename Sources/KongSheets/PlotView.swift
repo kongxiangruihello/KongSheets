@@ -13,7 +13,7 @@ final class PlotView:NSView,NSTextFieldDelegate {
     override var acceptsFirstResponder:Bool{true}
     init(_ p:Plot,_ e:Editor){
         plot=p;editor=e;super.init(frame:.zero)
-        toolTip="双击编辑标题，拖动图表或右下角调整尺寸，右键导出"
+        toolTip="双击标题改名，双击主体编辑图表，拖动图表或右下角调整尺寸，右键导出"
         sync(p)
     }
     required init?(coder:NSCoder){fatalError()}
@@ -51,13 +51,14 @@ final class PlotView:NSView,NSTextFieldDelegate {
         guard let d=data else{throw Failure(errorText)}
         if ext=="svg"{return Data(PlotArt(plot,d,svg:true).render().utf8)}
         if ext=="pdf"{exporting=true;defer{exporting=false};return dataWithPDF(inside:bounds)}
-        let width=Int(bounds.width*2),height=Int(bounds.height*2)
+        let scale=ext=="png4" ? 4.0:2.0
+        let width=Int(bounds.width*scale),height=Int(bounds.height*scale)
         guard let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
               let context=NSGraphicsContext(bitmapImageRep:bitmap) else{throw Failure("无法创建位图")}
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current=context
         context.cgContext.translateBy(x:0,y:CGFloat(height))
-        context.cgContext.scaleBy(x:2,y:-2)
+        context.cgContext.scaleBy(x:scale,y:-scale)
         NSGraphicsContext.current=NSGraphicsContext(cgContext:context.cgContext,flipped:true)
         artwork()
         NSGraphicsContext.restoreGraphicsState()
@@ -73,10 +74,11 @@ final class PlotView:NSView,NSTextFieldDelegate {
     }
     @objc func copy(_ sender:Any?){do{try copyGraphic()}catch{_=alert(error.localizedDescription)}}
     func copyData(){if let d=data{NSPasteboard.general.clearContents();NSPasteboard.general.setString(d.tsv,forType:.string)}}
-    func save(_ ext:String){
+    func save(_ format:String){
+        let ext=format=="png4" ? "png":format
         let p=NSSavePanel();p.nameFieldStringValue=plot.title.replacingOccurrences(of:"/",with:"-")+"."+ext
         guard p.runModal() == .OK,let url=p.url,url.pathExtension.lowercased()==ext else{return}
-        do{try output(ext).write(to:url,options:.atomic)}catch{_=alert("导出失败",error.localizedDescription)}
+        do{try output(format).write(to:url,options:.atomic)}catch{_=alert("导出失败",error.localizedDescription)}
     }
     func titleEdit(){
         guard titleField==nil else{return}
@@ -106,7 +108,10 @@ final class PlotView:NSView,NSTextFieldDelegate {
     }
     override func mouseDown(with e:NSEvent){
         focus()
-        if e.clickCount==2{titleEdit();return}
+        if e.clickCount==2{
+            if convert(e.locationInWindow,from:nil).y<48{titleEdit()}else{editor?.configure(plot)}
+            return
+        }
         origin=e.locationInWindow;initial=frame
         let point=convert(e.locationInWindow,from:nil)
         resizing=point.x>bounds.width-22 && point.y>bounds.height-22
@@ -148,22 +153,24 @@ final class PlotView:NSView,NSTextFieldDelegate {
 }
 
 extension Editor {
-    static let plotCommands=["编辑标题","类型、范围与配色…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表"]
+    static let plotCommands=["编辑标题","类型、范围与配色…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表","导出四倍高清 PNG…","线性回归报告…","在 KongWriter 中打开","在 KongSlides 中打开"]
     func plotMenu()->Choices{
         let kinds=PlotKind.allCases
-        return Choices("图表",kinds.map{$0.rawValue}+["定位下一张图表","隐藏或显示图表"]+Self.plotCommands){[weak self] i in
+        return Choices("图表",kinds.map{$0.rawValue}+["插入迷你图…","删除选区迷你图","定位下一张图表","隐藏或显示图表"]+Self.plotCommands){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid);e.commit()
             if i<kinds.count{e.insertPlot(kinds[i])}
-            else if i==kinds.count{e.nextPlot()}
-            else if i==kinds.count+1{e.hidePlots.toggle();e.syncPlots()}
-            else{e.plotAction(i-kinds.count-2)}
+            else if i==kinds.count{e.sparkline(false)}
+            else if i==kinds.count+1{e.sparkline(true)}
+            else if i==kinds.count+2{e.nextPlot()}
+            else if i==kinds.count+3{e.hidePlots.toggle();e.syncPlots()}
+            else{e.plotAction(i-kinds.count-4)}
         }
     }
     func focusPlot(_ id:UUID?){
         selectedPlot=id
         for (key,v) in plotViews{v.select(key==id)}
-        if let id=id,let v=plotViews[id]{status.stringValue="\(v.plot.kind.rawValue)    \(v.plot.source.ref)    双击改标题 · 右键编辑和导出"}
+        if let id=id,let v=plotViews[id]{status.stringValue="\(v.plot.kind.rawValue)    \(v.plot.source.ref)    双击主体编辑 · 右键导出"}
     }
     func syncPlots(){
         let items=sheet.charts ?? [],ids=Set(items.map{$0.id})
@@ -221,7 +228,12 @@ extension Editor {
         case 2:v.copy(nil)
         case 3:v.copyData()
         case 4...8:v.save(["png","svg","pdf","pptx","docx"][n-4])
-        default:deletePlot()
+        case 9:deletePlot()
+        case 10:v.save("png4")
+        case 11:
+            do{appendReport(try v.plot.regressionReport(calc))}catch{_=alert(error.localizedDescription)}
+        case 12,13:v.sendSnapshot(n==13)
+        default:break
         }
     }
     func configure(_ original:Plot){
@@ -234,12 +246,43 @@ extension Editor {
             let b=NSButton(checkboxWithTitle:t,target:nil,action:nil);b.state=enabled ? .on:.off;return b
         }
         let header=toggle("首行为系列名称",p.header),legend=toggle("显示图例",p.legend),labels=toggle("标注数值",p.labels)
-        let controls=[stack([label("标题"),name]),stack([label("范围"),range]),stack([label("图形"),kind]),stack([label("配色"),colors]),header,stack([legend,labels])]
-        guard dialog("编辑图表","分类放在第一列，散点图首列为 X。组合图最后一个系列用折线。",controls,"应用")==0 else{return}
+        let xTitle=entry("横轴名称"),yTitle=entry("纵轴名称")
+        xTitle.stringValue=p.xTitle ?? "";yTitle.stringValue=p.yTitle ?? ""
+        let trend=toggle("首系列线性趋势线及 R²",p.trend==true)
+        let grid=toggle("显示网格线",p.hideGrid != true),above=toggle("图例置顶",p.legendTop==true)
+        let controls=[stack([label("标题"),name]),stack([label("范围"),range]),stack([label("图形"),kind]),stack([label("配色"),colors]),stack([label("横轴"),xTitle]),stack([label("纵轴"),yTitle]),header,stack([legend,labels]),stack([above,grid]),trend]
+        guard dialog("编辑图表","趋势线适用于散点图和折线图。散点图首列为 X，折线图以序号为 X。组合图最后一列用折线。",controls,"应用")==0 else{return}
         let pair=range.stringValue.uppercased().replacingOccurrences(of:"$",with:"").components(separatedBy:":")
         guard pair.count==2,let (r,c)=pos(pair[0]),let (y,x)=pos(pair[1]) else{_=alert("数据范围无效");return}
         p.source=Span(r,c,y,x);p.kind=PlotKind.allCases[kind.indexOfSelectedItem];p.theme=Palette.allCases[colors.indexOfSelectedItem]
         p.title=String(name.stringValue.prefix(200));p.header=header.state == .on;p.legend=legend.state == .on;p.labels=labels.state == .on
+        let axes = !p.kind.round && p.kind != .radar
+        p.xTitle=axes && !xTitle.stringValue.isEmpty ? String(xTitle.stringValue.prefix(60)):nil
+        p.yTitle=axes && !yTitle.stringValue.isEmpty ? String(yTitle.stringValue.prefix(60)):nil
+        p.trend=p.kind.supportsTrend && trend.state == .on ? true:nil
+        p.hideGrid=axes && grid.state == .off ? true:nil
+        p.legendTop=axes && above.state == .on ? true:nil
         do{_=try p.data(calc);putPlot(p)}catch{_=alert(error.localizedDescription)}
+    }
+}
+
+extension PlotView{
+    func sendSnapshot(_ slides:Bool){
+        let name=slides ? "KongSlides":"KongWriter",ext=slides ? "pptx":"docx"
+        let applications=FileManager.default.urls(for:.applicationDirectory,in:[.localDomainMask,.userDomainMask])
+        let paths=[Bundle.main.bundleURL.deletingLastPathComponent()]+applications
+        guard let appURL=paths.map({$0.appendingPathComponent(name+".app")}).first(where:{FileManager.default.fileExists(atPath:$0.path)}) else{
+            _=alert("未在应用程序目录找到 "+name,"可用导出功能保存 "+ext.uppercased()+"，再从目标应用打开。");return
+        }
+        let panel=NSSavePanel()
+        panel.nameFieldStringValue=plot.title.replacingOccurrences(of:"/",with:"-")+"."+ext
+        panel.message="保存图表快照后在 "+name+" 中打开，不附带源工作簿。"
+        guard panel.runModal() == .OK,let file=panel.url,file.pathExtension.lowercased()==ext else{return}
+        do{
+            try output(ext).write(to:file,options:.atomic)
+            NSWorkspace.shared.open([file],withApplicationAt:appURL,configuration:NSWorkspace.OpenConfiguration()){_,error in
+                if let error=error{DispatchQueue.main.async{_=alert("文件已保存，打开失败",error.localizedDescription)}}
+            }
+        }catch{_=alert("无法保存图表",error.localizedDescription)}
     }
 }
