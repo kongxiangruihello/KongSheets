@@ -1,5 +1,68 @@
 import Foundation
 public enum Functions {
+    static let additional:[String:String]=[
+        "SIN": "弧度 · 正弦",
+        "COS": "弧度 · 余弦",
+        "TAN": "弧度 · 正切",
+        "ASIN": "数值 · 反正弦",
+        "ACOS": "数值 · 反余弦",
+        "ATAN": "数值 · 反正切",
+        "SINH": "数值 · 双曲正弦",
+        "COSH": "数值 · 双曲余弦",
+        "TANH": "数值 · 双曲正切",
+        "DEGREES": "弧度 · 转角度",
+        "RADIANS": "角度 · 转弧度",
+        "EXP": "指数 · 自然指数",
+        "LN": "正数 · 自然对数",
+        "LOG10": "正数 · 常用对数",
+        "LOG": "正数, [底数] · 对数",
+        "FACT": "非负整数 · 阶乘",
+        "COMBIN": "总数, 选取数 · 组合数",
+        "PERMUT": "总数, 选取数 · 排列数",
+        "EVEN": "数值 · 向外取偶数",
+        "ODD": "数值 · 向外取奇数",
+        "QUOTIENT": "被除数, 除数 · 商的整数部分",
+        "TRUNC": "数值, [位数] · 截断",
+        "GCD": "非负数… · 最大公约数",
+        "LCM": "非负数… · 最小公倍数",
+        "SUMSQ": "数值或区域… · 平方和",
+        "SUMPRODUCT": "同形区域… · 乘积之和",
+        "DEVSQ": "数值或区域… · 离差平方和",
+        "AVEDEV": "数值或区域… · 平均绝对偏差",
+        "VARP": "数值或区域… · 总体方差",
+        "STDEVP": "数值或区域… · 总体标准差",
+        "GEOMEAN": "正数… · 几何平均数",
+        "HARMEAN": "正数… · 调和平均数",
+        "PERCENTILE": "区域, 比例 · 百分位数",
+        "QUARTILE": "区域, 0 至 4 · 四分位数",
+        "CORREL": "两个区域 · 相关系数",
+        "SLOPE": "因变量, 自变量 · 回归斜率",
+        "INTERCEPT": "因变量, 自变量 · 回归截距",
+        "RSQ": "因变量, 自变量 · 决定系数",
+        "ROWS": "区域 · 行数",
+        "COLUMNS": "区域 · 列数",
+        "EXACT": "文本1, 文本2 · 区分大小写",
+        "FIND": "查找文本, 原文, [起点] · 区分大小写",
+        "SEARCH": "查找文本, 原文, [起点] · 忽略大小写",
+        "REPT": "文本, 次数 · 重复",
+        "REPLACE": "原文, 起点, 长度, 新文",
+        "CLEAN": "文本 · 去除控制字符",
+        "PROPER": "英文 · 单词首字母大写",
+        "VALUE": "数字文本 · 转数值",
+        "T": "值 · 返回文本",
+        "N": "值 · 返回数字",
+        "ISLOGICAL": "值 · 是否为逻辑值",
+        "ISNONTEXT": "值 · 是否非文本",
+        "TRUE": "无参数 · 真",
+        "FALSE": "无参数 · 假",
+        "TIME": "时, 分, 秒 · 时间值",
+        "HOUR": "时间 · 小时",
+        "MINUTE": "时间 · 分钟",
+        "SECOND": "时间 · 秒",
+        "COUNTIFS": "区域1, 条件1, … · 多条件计数",
+        "SUMIFS": "求和区域, 条件区域, 条件, …",
+        "AVERAGEIFS": "平均区域, 条件区域, 条件, …"
+]
     public static let help:[String:String]=[
         "SUM":"数值或区域… · 求和","PRODUCT":"数值或区域… · 连乘","COUNT":"数值或区域… · 数值个数",
         "COUNTA":"区域… · 非空个数","COUNTBLANK":"区域 · 空白个数","MIN":"数值或区域… · 最小值","MAX":"数值或区域… · 最大值",
@@ -15,11 +78,12 @@ public enum Functions {
         "XLOOKUP":"查找值, 查找范围, 返回范围, [未找到], [0 精确 / -1 较小 / 1 较大], [1 正向 / -1 反向]",
         "INDEX":"区域, 行号, [列号]","MATCH":"查找值, 单行或单列, 0 · 精确匹配","VLOOKUP":"查找值, 区域, 列号, [FALSE 精确 / TRUE 升序近似]",
         "HLOOKUP":"查找值, 区域, 行号, [FALSE 精确 / TRUE 升序近似]","ISBLANK":"单元格 · 是否空白","ISNUMBER":"值 · 是否为数字","ISTEXT":"值 · 是否为文本"
-    ]
+    ].merging(additional){a,_ in a}
     public static let errors=["#NAME?":"函数名或引用名称无法识别","#VALUE!":"请检查参数、引号和括号","#NUM!":"数值超出范围","#REF!":"引用的工作表或单元格无效","#DIV/0!":"除数为零或没有可平均的数值","#CYCLE!":"出现循环引用，请检查引用链","#N/A":"未找到匹配项","#LIMIT!":"计算范围或嵌套层数超限","#MODE!":"请检查查找模式，近似查找要求首行或首列按升序排列"]
     static func run(_ name:String,_ a:[Value])throws->Value {
         let invalid=Failure("#VALUE!"),num=Failure("#NUM!"),zero=Failure("#DIV/0!")
         guard help[name] != nil else{throw Failure("#NAME?")}
+        if additional[name] != nil{return try more(name,a)}
         if name=="PI"{guard a.isEmpty else{throw invalid};return .num(Double.pi)}
         guard let first=a.first else{throw invalid}
         func count(_ low:Int,_ high:Int?=nil)throws{

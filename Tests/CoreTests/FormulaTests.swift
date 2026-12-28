@@ -3,7 +3,69 @@ import XCTest
 
 final class FormulaTests:XCTestCase{
     func testCatalog(){
-        let cases=[
+        var cases=[String:String]()
+        cases["SIN(0)"]="0"
+        cases["COS(0)"]="1"
+        cases["TAN(0)"]="0"
+        cases["ASIN(0)"]="0"
+        cases["ACOS(1)"]="0"
+        cases["ATAN(0)"]="0"
+        cases["SINH(0)"]="0"
+        cases["COSH(0)"]="1"
+        cases["TANH(0)"]="0"
+        cases["DEGREES(PI())"]="180"
+        cases["RADIANS(0)"]="0"
+        cases["EXP(0)"]="1"
+        cases["LN(1)"]="0"
+        cases["LOG10(100)"]="2"
+        cases["LOG(8,2)"]="3"
+        cases["FACT(5)"]="120"
+        cases["COMBIN(5,2)"]="10"
+        cases["PERMUT(5,2)"]="20"
+        cases["EVEN(-3)"]="-4"
+        cases["ODD(4)"]="5"
+        cases["QUOTIENT(7,2)"]="3"
+        cases["TRUNC(12.59,1)"]="12.5"
+        cases["GCD(18,12)"]="6"
+        cases["LCM(3,4)"]="12"
+        cases["SUMSQ(A1:A3)"]="14"
+        cases["SUMPRODUCT(A1:A3,B1:B3)"]="140"
+        cases["DEVSQ(A1:A3)"]="2"
+        cases["AVEDEV(1,3)"]="1"
+        cases["VARP(1,3)"]="1"
+        cases["STDEVP(1,3)"]="1"
+        cases["GEOMEAN(2,8)"]="4"
+        cases["HARMEAN(2,6)"]="3"
+        cases["PERCENTILE(A1:A3,0.25)"]="1.5"
+        cases["QUARTILE(A1:A3,3)"]="2.5"
+        cases["CORREL(A1:A3,B1:B3)"]="1"
+        cases["SLOPE(B1:B3,A1:A3)"]="10"
+        cases["INTERCEPT(B1:B3,A1:A3)"]="0"
+        cases["RSQ(B1:B3,A1:A3)"]="1"
+        cases["ROWS(A1:B3)"]="3"
+        cases["COLUMNS(A1:B3)"]="2"
+        cases["EXACT(\"A\",\"a\")"]="FALSE"
+        cases["FIND(\"史\",\"思想史\")"]="3"
+        cases["SEARCH(\"a\",\"BA\")"]="2"
+        cases["REPT(\"甲\",3)"]="甲甲甲"
+        cases["REPLACE(\"ABCD\",2,2,\"X\")"]="AXD"
+        cases["CLEAN(\"书\")"]="书"
+        cases["PROPER(\"hello world\")"]="Hello World"
+        cases["VALUE(\"123.5\")"]="123.5"
+        cases["T(\"文献\")"]="文献"
+        cases["N(TRUE)"]="1"
+        cases["ISLOGICAL(FALSE)"]="TRUE"
+        cases["ISNONTEXT(42)"]="TRUE"
+        cases["TRUE()"]="TRUE"
+        cases["FALSE()"]="FALSE"
+        cases["TIME(12,0,0)"]="0.5"
+        cases["HOUR(0.5)"]="12"
+        cases["MINUTE(TIME(8,15,0))"]="15"
+        cases["SECOND(TIME(8,0,12))"]="12"
+        cases["COUNTIFS(A1:A3,\">1\",B1:B3,\"<30\")"]="1"
+        cases["SUMIFS(B1:B3,A1:A3,\">1\")"]="50"
+        cases["AVERAGEIFS(B1:B3,A1:A3,\">1\")"]="25"
+        let original=[
             "SUM(A1:A3)":"6","PRODUCT(A1:A3)":"6","COUNT(A1:A4)":"3","COUNTA(A1:A4)":"4","COUNTBLANK(A1:A5)":"1",
             "MIN(A1:A3)":"1","MAX(A1:A3)":"3","AVERAGE(A1:A3)":"2","MEDIAN(4,3,8,1)":"3.5","LARGE(A1:A3,2)":"2","SMALL(A1:A3,1)":"1",
             "RANK(3,A1:A3)":"1","STDEV(A1:A3)":"1","VAR(A1:A3)":"1",
@@ -16,6 +78,7 @@ final class FormulaTests:XCTestCase{
             "DATE(1970,1,1)":"25569","YEAR(25569)":"1970","MONTH(25569)":"1","DAY(60)":"29",
             "XLOOKUP(2,A1:A3,B1:B3)":"20","INDEX(A1:B3,2,2)":"20","MATCH(2,A1:A3,0)":"2","VLOOKUP(3,A1:B3,2,FALSE)":"30","HLOOKUP(10,A1:B3,2,0)":"20",
             "ISBLANK(C5)":"TRUE","ISNUMBER(A1)":"TRUE","ISTEXT(A4)":"TRUE"]
+        cases.merge(original){a,_ in a}
         XCTAssertEqual(Set(cases.keys.map{String($0.prefix(while:{$0 != "("}))}),Set(Functions.help.keys))
         var s=Sheet("学期")
         for i in 1...3{s.set("A\(i)",Cell("\(i)"));s.set("B\(i)",Cell("\(i*10)"))}
