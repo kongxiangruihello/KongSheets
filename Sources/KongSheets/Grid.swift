@@ -43,6 +43,8 @@ final class Grid:NSView {
     var key:String{address(r,c)}
     private var h=Axis(52,120,256),v=Axis(28,28,100000)
     private var model=Layout()
+    private var mergesByBlock=[Int:[Span]]()
+    private var longMerges=[Span]()
     private var filteredRows=Set<Int>()
     private var dragHeight=[Int:Int]()
     private var drag:(row:Bool,i:Int,origin:CGFloat,initial:Int)?
@@ -75,6 +77,15 @@ final class Grid:NSView {
             for row in filteredRows{sizes[row]=0}
             v.update(sizes)
         }
+        if model.merges != m.merges{
+            mergesByBlock.removeAll(keepingCapacity:true)
+            longMerges.removeAll()
+            for span in m.merges{
+                let start=span.top/32,end=span.bottom/32
+                if end-start>32{longMerges.append(span);continue}
+                for block in start...end{mergesByBlock[block,default:[]].append(span)}
+            }
+        }
         model=m
         let photos=owner.sheet.pictures ?? []
         let width=photos.map{CGFloat($0.x+$0.width)+25}.max() ?? 0
@@ -82,7 +93,7 @@ final class Grid:NSView {
         setFrameSize(NSSize(width:max(width,h.at(256)),height:max(height,v.at(100000))))
     }
     func span(_ row:Int,_ column:Int)->Span{
-        model.merges.first{$0.contains(row,column)} ?? Span(row,column,row,column)
+        mergesByBlock[row/32]?.first{$0.contains(row,column)} ?? longMerges.first{$0.contains(row,column)} ?? Span(row,column,row,column)
     }
     func box(_ m:Span)->NSRect{
         let dx=m.left<model.fixedCols ? visibleRect.minX:0
@@ -179,6 +190,7 @@ final class Grid:NSView {
             let m=span(row,column),k=m.first
             guard drawn.insert(k).inserted else{continue}
             let b=box(m)
+            guard b.insetBy(dx:-2,dy:-2).intersects(dirtyRect) else{continue}
             var cell=owner.sheet.cells[k] ?? Cell()
             let value=owner.calc.display(k)
             if let rule=owner.sheet.rules?.first(where:{$0.color != nil && $0.area.contains(row,column) && $0.matches(value)}){cell.fill=rule.color}

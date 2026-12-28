@@ -1,4 +1,4 @@
-# KongSheets 1.5.0
+# KongSheets 1.6.0
 
 <img src="scripts/Icon.png" width="128" alt="KongSheets 1.4.1 蓝色表格与铅笔图标">
 
@@ -15,6 +15,15 @@ KongOffice 的原生 macOS 15+ 基础电子表格，支持 Apple 芯片和 Intel
 - 本地开发用 swift test，构建用 bash scripts/package.sh。依赖 ZIPFoundation 0.9.19。
 
 [版本下载](https://github.com/kongxiangruihello/KongSheets/releases)
+
+## KongSheets 1.6.0 · Excel 配色与大型工作簿
+
+- 读取常见 XLSX 主题中的字体、单元格填充、边框和工作表标签颜色，处理明暗调整。另存时写为固定 RGB，保留颜色外观，不保留动态主题关联。部分复杂对齐方式只保留属性。
+- 扩展大型工作表快速读取，识别常见数字、共享字符串和简单公式行。遇到不支持的行标记时回到完整解析流程。
+- 按行分组查找合并区域，局部重绘时跳过无关单元格，减少滚动和编辑时的重复工作。
+- 同一张表粘贴时，原始内容变化不超过 4096 格会复用无关公式的计算结果。更大的改动保留完整重算路径。撤销和重做同步更新依赖。
+
+从 1.5.0 可使用「检查更新 → 下载更新 → 安装并重新打开」。macOS 15 及以上，Apple 芯片与 Intel 通用，临时签名，未经 Apple 公证。
 
 ## KongSheets 1.5.0 · 查找与替换
 

@@ -73,7 +73,7 @@ private struct RowScanner{
         return String(bytes:data[start..<i],encoding:.utf8)
     }
     // Verify the row suffix and column bounds directly in the XML buffer.
-    mutating func addressKey(_ row:Int)->String?{
+    mutating func addressKey(_ row:Int,quote:UInt8=39)->String?{
         let start=i
         var column=0,number=0
         while i<data.count,data[i]>=65,data[i]<=90{
@@ -87,10 +87,14 @@ private struct RowScanner{
             guard number<=100000 else{return nil}
             i+=1
         }
-        guard number==row,i<data.count,data[i]==39 else{return nil}
+        guard number==row,i<data.count,data[i]==quote else{return nil}
         let key=String(decoding:data[start..<i],as:UTF8.self)
         i+=1
         return key
+    }
+    mutating func quotedNumber()->Int?{
+        guard let token=until(34),take("\""),let n=Int(token) else{return nil}
+        return n
     }
     mutating func attribute()->String?{
         guard let v=until(39),take("'") else{return nil}
@@ -115,6 +119,44 @@ extension LargeSheet{
             var heights=[Int:Int](),hidden=Set<Int>(),last=0
             let plain=formats.first==Format()
             while input.i<range.count{
+                // Common external XLSX rows. Any unrecognised attribute or value
+                // abandons the local buffers and replays the complete XML parser.
+                if input.take("<row r=\""){
+                    guard let row=input.quotedNumber(),row>last,row<=100000,input.take(">") else{return false}
+                    last=row
+                    while !input.take("</row>"){
+                        guard input.take("<c r=\""),let key=input.addressKey(row,quote:34) else{return false}
+                        var style=0
+                        if input.take(" s=\""){
+                            guard let n=input.quotedNumber(),formats.indices.contains(n) else{return false}
+                            style=n
+                        }
+                        let raw:String
+                        if input.take(" t=\"n\"><v>") || input.take("><v>"){
+                            guard let text=input.until(60),!text.utf8.contains(38),!text.utf8.contains(13),input.take("</v></c>") else{return false}
+                            raw=text
+                        }else if input.take(" t=\"s\"><v>"){
+                            guard let token=input.until(60),let n=Int(token),shared.indices.contains(n),input.take("</v></c>") else{return false}
+                            raw=shared[n]
+                        }else if input.take(" t=\"inlineStr\"><is><t>"){
+                            guard let text=input.text(),!text.utf8.contains(13),input.take("</t></is></c>") else{return false}
+                            raw=text
+                        }else if input.take("><f>"){
+                            guard let f=input.text(),!f.isEmpty,!f.utf8.contains(13),input.take("</f>") else{return false}
+                            if input.take("<v>"){
+                                guard let cached=input.until(60),!cached.utf8.contains(38),input.take("</v>") else{return false}
+                            }
+                            guard input.take("</c>") else{return false}
+                            raw="="+lookupXML(f,writing:false)
+                        }else{return false}
+                        if style==0 && (plain || formats.isEmpty) && !raw.isEmpty{cells[key]=Cell(raw)}
+                        else{
+                            let cell=formats.indices.contains(style) ? formats[style].cell(raw):Cell(raw)
+                            cells[key]=cell == Cell() ? nil:cell
+                        }
+                    }
+                    continue
+                }
                 guard input.take("<row") else{return false}
                 var height:Int?
                 if input.take(" ht='"){

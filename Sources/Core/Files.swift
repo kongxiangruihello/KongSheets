@@ -99,10 +99,15 @@ extension Book {
         let relations=try doc("xl/_rels/workbook.xml.rels")
         let links=kids(relations.rootElement()!,"Relationship")
         let wb=try doc("xl/workbook.xml")
+        var palette=WorkbookColors()
+        if zip["xl/theme/theme1.xml"] != nil{
+            let theme=try doc("xl/theme/theme1.xml")
+            palette=WorkbookColors(theme.rootElement())
+        }
         var formats=[Format](),colors=[String]()
         if zip["xl/styles.xml"] != nil{
             let styles=try doc("xl/styles.xml")
-            formats=readStyles(styles.rootElement()!)
+            formats=readStyles(styles.rootElement()!,palette:palette)
             colors=DataRule.colors(styles.rootElement()!)
         }
         var pivots=[String:PivotSource]()
@@ -173,8 +178,7 @@ extension Book {
                 var cell=formats.indices.contains(style) ? formats[style].cell(v):Cell(v)
                 cell.runs=runs;s.set(k,cell)
             }}
-            let rgb=attribute(kids(kids(root.rootElement()!,"sheetPr").first ?? root.rootElement()!,"tabColor").first,"rgb")
-            if [6,8].contains(rgb.count),rgb.allSatisfy({$0.isHexDigit}){s.tabColor=String(rgb.suffix(6))}
+            s.tabColor=palette.resolve(children(children(root.rootElement(),"sheetPr").first,"tabColor").first)
             let resolver=ExcelCharts(doc:doc)
             if let notes=try? resolver.related(path,"comments"),let target=notes.values.first{
                 let part=try doc(target)

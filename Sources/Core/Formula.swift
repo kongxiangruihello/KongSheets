@@ -189,8 +189,12 @@ public final class Calculator {
         cache[k]=nil
     }
     public func update(_ b:Book,sheet:Int,key:String){
+        update(b,sheet:sheet,keys:[key])
+    }
+    // Only use for edits confined to the supplied cells on one sheet.
+    public func update(_ b:Book,sheet:Int,keys:[String]){
         bounds.removeAll();book=b;index=sheet
-        var queue=[Key(sheet:sheet,address:key)],seen=Set<Key>()
+        var queue=keys.map{Key(sheet:sheet,address:$0)},seen=Set<Key>()
         while let k=queue.popLast(){
             if !seen.insert(k).inserted{continue}
             if let users=links[k]{queue.append(contentsOf:users)}

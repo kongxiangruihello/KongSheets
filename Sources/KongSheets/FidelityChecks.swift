@@ -15,6 +15,13 @@ extension Editor{
         grid.select(2,2);layoutAction(8)
         guard sheet.geometry.hiddenRows.contains(2),grid.r != 2 else{throw Failure("hide selection")}
         layoutAction(10)
+        var merged=Book()
+        merged.sheets[0].geometry.merges=(0..<1000).map{Span($0*3,1,$0*3+1,2)}+[Span(4000,3,7000,4)]
+        change(merged,0)
+        guard grid.span(2998,2)==Span(2997,1,2998,2), grid.span(6100,4)==Span(4000,3,7000,4) else{throw Failure("merge block index")}
+        change(sample,0)
+        guard grid.span(2998,2)==Span(2998,2,2998,2) else{throw Failure("stale merge index")}
+        print("Verified merge index with 1001 ranges and sheet replacement")
         let source=base.appendingPathComponent("external-style.xlsx")
         guard FileManager.default.fileExists(atPath:source.path) else{return}
         let b=try workbookTask("正在测试读取…"){try Book.read(source)}

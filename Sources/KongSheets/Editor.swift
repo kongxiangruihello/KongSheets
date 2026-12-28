@@ -118,8 +118,9 @@ final class Editor:NSObject,NSTextFieldDelegate {
         display(body,in:w);page=w.contentView;refresh();w.makeFirstResponder(grid)
     }
     @objc func scrolled(){grid.needsDisplay=true;grid.positionEditor()}
-    func refresh(_ changed:String?=nil){
+    func refresh(_ changed:String?=nil,batch:[String]?=nil){
         if let key=changed{calc.update(book,sheet:index,key:key)}
+        else if let batch{calc.update(book,sheet:index,keys:batch)}
         else{calc=Calculator(book,index)}
         updateFilter();grid.resizeGrid(changed);grid.needsDisplay=true
         if sheet.geometry.hiddenRows.contains(grid.r) || sheet.geometry.hiddenCols.contains(grid.c){grid.select(grid.r,grid.c)}
@@ -152,7 +153,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         for r in g.rows where !hidden.contains(r){for c in g.cols where !hiddenCols.contains(c){if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
         status.stringValue="已选 \(count) 格    数值 \(n)    合计 \(number(sum))    平均 \(n==0 ? "—":number(sum/Double(n)))"
     }
-    func change(_ b:Book,_ i:Int,_ changed:String?=nil,protectionToggle:Bool=false){
+    func change(_ b:Book,_ i:Int,_ changed:String?=nil,protectionToggle:Bool=false,batch:[String]?=nil){
         if !protectionToggle && !undo.isUndoing && !undo.isRedoing{
             do{try book.checkProtection(b,key:changed)}
             catch{refresh();_=alert("工作表已保护",error.localizedDescription);return}
@@ -169,8 +170,8 @@ final class Editor:NSObject,NSTextFieldDelegate {
         if index != i{state.reset();grid.extra=[]}
         state.flags=[]
         let prior=book,old=index
-        undo.registerUndo(withTarget:self){$0.change(prior,old,changed)}
-        book=b;index=b.sheets[i].visibility==nil ? i:(b.sheets.firstIndex{$0.visibility==nil} ?? 0);refresh(changed);mark()
+        undo.registerUndo(withTarget:self){$0.change(prior,old,changed,batch:batch)}
+        book=b;index=b.sheets[i].visibility==nil ? i:(b.sheets.firstIndex{$0.visibility==nil} ?? 0);refresh(changed,batch:batch);mark()
     }
     func mark(){
         let wasDirty=dirty

@@ -77,13 +77,10 @@ struct Styles {
 }
 func children(_ n:XMLNode?,_ tag:String)->[XMLNode]{(n?.children ?? []).filter{$0.kind == .element && $0.localName==tag}}
 func attribute(_ n:XMLNode?,_ k:String)->String{(n as? XMLElement)?.attribute(forName:k)?.stringValue ?? ""}
-func readStyles(_ root:XMLNode)->[Format]{
+func readStyles(_ root:XMLNode,palette:WorkbookColors=WorkbookColors())->[Format]{
     func list(_ name:String,_ tag:String)->[XMLNode]{children(children(root,name).first,tag)}
     let fonts=list("fonts","font"),fills=list("fills","fill"),borders=list("borders","border")
-    func rgb(_ n:XMLNode?)->String?{
-        let v=String(attribute(n,"rgb").suffix(6)).uppercased()
-        return v.count==6 && v.allSatisfy{$0.isHexDigit} ? v:nil
-    }
+    let rgb=palette.resolve
     var custom=[Int:String]()
     for n in list("numFmts","numFmt"){
         if let i=Int(attribute(n,"numFmtId")){custom[i]=attribute(n,"formatCode")}
@@ -101,7 +98,7 @@ func readStyles(_ root:XMLNode)->[Format]{
         if let n=Int(attribute(align,"indent")),(0...250).contains(n){f.indent=n}
         if ["1","true"].contains(attribute(align,"shrinkToFit")){f.shrink=true}
         let direction=attribute(align,"horizontal")
-        if ["left","right","center"].contains(direction){f.alignment=direction}
+        if ["left","right","center","justify","distributed","fill","centerContinuous"].contains(direction){f.alignment=direction}
         if ["1","true"].contains(attribute(align,"wrapText")){f.wrap=true}
         let font=node(fonts,"fontId")
         func enabled(_ k:String)->Bool{guard let flag=children(font,k).first else{return false};return !["0","false"].contains(attribute(flag,"val"))}

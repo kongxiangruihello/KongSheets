@@ -82,7 +82,7 @@ extension Editor{
             guard (confirm?(panel) ?? panel.runModal()) == .alertFirstButtonReturn else{return}
             skipEmpty=skip.state == .on
         }
-        var b=book
+        var b=book,edited=[String]()
         do{
             for (r,row) in cells.enumerated(){for (c,var v) in row.enumerated(){
                 let key=address(grid.r+r,grid.c+c)
@@ -98,9 +98,10 @@ extension Editor{
                 case 3:old=old.styled(like:v)
                 default:old=v
                 }
+                if old.raw != (sheet.cells[key]?.raw ?? ""){edited.append(key)}
                 b.sheets[index].set(key,old)
             }}
-            change(b,index)
+            change(b,index,batch:edited.count<=4096 ? edited:nil)
         }catch{_=alert(error.localizedDescription)}
     }
     func paintStyle(_ persistent:Bool=false){

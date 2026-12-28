@@ -122,4 +122,10 @@ v=DataValidation(type="list", formula1='"到课,请假,缺勤"',allow_blank=True
 sheet.add_data_validation(v)
 v.add('G2:G8')
 v.add('H2:H8')
+from openpyxl.styles import Color,PatternFill
+sheet['I2']='配色'
+sheet['I2'].font=Font(color=Color(theme=4))
+sheet['I2'].fill=PatternFill('solid',fgColor=Color(theme=0,tint=-0.5))
+sheet['I2'].border=Border(left=Side(style='thin',color=Color(theme=5)))
+sheet.sheet_properties.tabColor=Color(theme=4)
 ext.save(base / 'external-style.xlsx')

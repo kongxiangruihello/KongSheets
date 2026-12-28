@@ -30,3 +30,8 @@ assert s.protection.sheet and s['B2'].protection.locked and not s['G2'].protecti
 ranges={str(v.sqref) for v in s.data_validations.dataValidation if v.formula1=='"到课,请假,缺勤"'}
 assert {'G2:G8','H2:H8'} <= ranges
 print("Verified sheet protection, editable input cells and multiple validation areas")
+assert s['I2'].font.color.rgb=='FF4F81BD',s['I2'].font.color
+assert s['I2'].fill.fgColor.rgb=='FF808080',s['I2'].fill.fgColor
+assert s['I2'].border.left.color.rgb=='FFC0504D',s['I2'].border.left.color
+assert s.sheet_properties.tabColor.rgb=='FF4F81BD'
+print("Verified theme and tint conversion for font, fill, border and sheet tab")
