@@ -25,3 +25,8 @@ assert s['B2'].alignment.textRotation==20 and s['B2'].alignment.shrinkToFit
 assert s['B2'].font.underline=='double' and s['B2'].font.strike
 assert s['F2'].value[0].font.rFont=='Georgia' and s['F2'].value[0].font.sz==16
 print("Extended styles verified: alignment, indent, rotation, shrink, underline, strike and rich run font")
+
+assert s.protection.sheet and s['B2'].protection.locked and not s['G2'].protection.locked
+ranges={str(v.sqref) for v in s.data_validations.dataValidation if v.formula1=='"到课,请假,缺勤"'}
+assert {'G2:G8','H2:H8'} <= ranges
+print("Verified sheet protection, editable input cells and multiple validation areas")

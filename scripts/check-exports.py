@@ -105,4 +105,12 @@ img.width=210
 img.height=120
 sheet.add_image(img,'F5')
 ext.create_sheet('备份').sheet_state='hidden'
+from openpyxl.styles import Protection
+from openpyxl.worksheet.datavalidation import DataValidation
+sheet['G2'].protection=Protection(locked=False)
+sheet.protection.sheet=True
+v=DataValidation(type="list", formula1='"到课,请假,缺勤"',allow_blank=True)
+sheet.add_data_validation(v)
+v.add('G2:G8')
+v.add('H2:H8')
 ext.save(base / 'external-style.xlsx')

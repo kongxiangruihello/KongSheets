@@ -28,19 +28,27 @@ extension Cell{
 struct TextRows{
     private var candidates=[String:(Int,Int)]()
     private var measured=[String:Int]()
+    private var previous:Layout?
+    private var formulaRows=false
     mutating func layout(_ sheet:Sheet,_ calc:Calculator,changed:String?=nil,printing:Bool=false)->Layout{
         var l=sheet.geometry
         if let key=changed{
+            if candidates[key]==nil,!formulaRows,let cached=previous{
+                if let cell=sheet.cells[key]{
+                    if !cell.multiline(cell.raw){return cached}
+                }else{return cached}
+            }
             candidates[key]=nil;measured[key]=nil
             if let cell=sheet.cells[key],cell.multiline(cell.raw){candidates[key]=pos(key)}
         }else{
-            candidates.removeAll();measured.removeAll()
+            candidates.removeAll();measured.removeAll();formulaRows=false
             for (key,cell) in sheet.cells where cell.wrap==true || cell.raw.utf8.contains(10) || cell.raw.utf8.contains(13) || cell.raw.utf8.contains(0xe2) && cell.multiline(cell.raw){
                 candidates[key]=pos(key)
             }
         }
         for (key,(r,c)) in candidates{
             guard let cell=sheet.cells[key] else{continue}
+            if cell.raw.hasPrefix("="){formulaRows=true}
             let area=l.merges.first{$0.contains(r,c)} ?? Span(r,c,r,c)
             guard area.top==r,area.left==c else{continue}
             let height:Int
@@ -58,6 +66,7 @@ struct TextRows{
             let available=rows.reduce(0){$0+(l.heights[$1] ?? 28)}
             if height>available{l.heights[last]=(l.heights[last] ?? 28)+height-available}
         }
+        previous=l
         return l
     }
 }

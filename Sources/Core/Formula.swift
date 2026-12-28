@@ -151,8 +151,17 @@ public final class Calculator {
         let key=a.ref
         if bounds[key]==nil{
             var lo=x,hi=x
-            for k in book.sheets[index].cells.keys{
-                if let (r,c)=pos(k),a.contains(r,c),let n=Double(display(k)),n.isFinite{lo=min(lo,n);hi=max(hi,n)}
+            let cells=book.sheets[index].cells
+            func include(_ k:String){
+                if let n=Double(display(k)),n.isFinite{lo=min(lo,n);hi=max(hi,n)}
+            }
+            if (a.bottom-a.top+1)*(a.right-a.left+1)<cells.count{
+                for r in a.top...a.bottom{for c in a.left...a.right{
+                    let key=address(r,c)
+                    if cells[key] != nil{include(key)}
+                }}
+            }else{
+                for k in cells.keys{if let (r,c)=pos(k),a.contains(r,c){include(k)}}
             }
             bounds[key]=(lo,hi)
         }

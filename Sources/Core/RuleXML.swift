@@ -25,13 +25,14 @@ extension DataRule {
     }
     static func decode(_ root:XMLNode,_ colors:[String])->[DataRule]?{
         var result=[DataRule]()
-        func span(_ n:XMLNode)->Span?{
-            let keys=attribute(n,"sqref").replacingOccurrences(of:"$",with:"").components(separatedBy:":")
+        func span(_ ref:String)->Span?{
+            let keys=ref.replacingOccurrences(of:"$",with:"").components(separatedBy:":")
             guard keys.count<=2,let (r,c)=pos(keys[0]),let (y,x)=pos(keys.last!),max(r,y)<100000,max(c,x)<256 else{return nil}
             return Span(r,c,y,x)
         }
         for parent in children(root,"conditionalFormatting"){
-            guard let area=span(parent) else{continue}
+            for ref in attribute(parent,"sqref").split(whereSeparator:{$0.isWhitespace}){
+            guard let area=span(String(ref)) else{continue}
             for n in children(parent,"cfRule"){
                 if let i=visuals.firstIndex(of:attribute(n,"type")){result.append(visualRule(area,i));continue}
                 let op=attribute(n,"operator")
@@ -39,14 +40,17 @@ extension DataRule {
                 result.append(DataRule(area,low:val,color:colors[id],op:op))
             }
         }
+        }
         for n in children(children(root,"dataValidations").first,"dataValidation"){
-            guard let area=span(n),let value=children(n,"formula1").first?.stringValue else{continue}
+            for ref in attribute(n,"sqref").split(whereSeparator:{$0.isWhitespace}){
+            guard let area=span(String(ref)),let value=children(n,"formula1").first?.stringValue else{continue}
             let kind=attribute(n,"type")
             if kind=="list",value.first=="\"",value.last=="\"",value.count>2{
                 result.append(DataRule(area,options:String(value.dropFirst().dropLast()).components(separatedBy:",")))
             }else if kind=="decimal",["","between"].contains(attribute(n,"operator")),let lo=Double(value),let hi=Double(children(n,"formula2").first?.stringValue ?? ""),lo.isFinite,hi.isFinite{
                 result.append(DataRule(area,low:lo,high:hi))
             }
+        }
         }
         return result.isEmpty ? nil:result
     }
