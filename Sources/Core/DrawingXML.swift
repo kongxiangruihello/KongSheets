@@ -68,7 +68,6 @@ extension Book{
         let id=i+1,drawing="drawing\(id).xml"
         let calc=Calculator(self,i)
         types+="<Override PartName='/xl/drawings/\(drawing)' ContentType='application/vnd.openxmlformats-officedocument.drawing+xml'/>"
-        try add("xl/worksheets/_rels/sheet\(id).xml.rels","<Relationships xmlns='\(relNS)'><Relationship Id='drawing' Type='\(officeRel)/drawing' Target='../drawings/\(drawing)'/></Relationships>")
         var rels="<Relationships xmlns='\(relNS)'>"
         var body="<xdr:wsDr xmlns:xdr='\(sheetNS)' xmlns:a='\(drawingNS)' xmlns:c='\(chartNS)' xmlns:r='\(officeRel)'>"
         for (j,p) in plots.enumerated(){
@@ -86,5 +85,35 @@ extension Book{
         try add("xl/drawings/"+drawing,body+"</xdr:wsDr>")
         try add("xl/drawings/_rels/"+drawing+".rels",rels+"</Relationships>")
         return "<drawing xmlns:r='\(officeRel)' r:id='drawing'/>"
+    }
+}
+
+extension Sheet{
+    var properties:String{
+        let color=tabColor.map{"<tabColor rgb='FF\($0)'/>"} ?? ""
+        guard let p=printing else{return color.isEmpty ? "":"<sheetPr>"+color+"</sheetPr>"}
+        return p.property.replacingOccurrences(of:"<sheetPr>",with:"<sheetPr>"+color)
+    }
+    func writeNotes(_ id:Int,_ types:inout String,_ drawing:String,_ add:(String,String)throws->Void)throws->String{
+        let keys=cells.keys.filter{cells[$0]?.note != nil}.sorted()
+        guard !keys.isEmpty || !drawing.isEmpty else{return ""}
+        var rels="<Relationships xmlns='\(relNS)'>"
+        if !drawing.isEmpty{rels+="<Relationship Id='drawing' Type='\(officeRel)/drawing' Target='../drawings/drawing\(id).xml'/>"}
+        if !keys.isEmpty{
+            let notes="comments\(id).xml",vml="drawings/comments\(id).vml"
+            types+="<Override PartName='/xl/\(notes)' ContentType='application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml'/><Override PartName='/xl/\(vml)' ContentType='application/vnd.openxmlformats-officedocument.vmlDrawing'/>"
+            rels+="<Relationship Id='notes' Type='\(officeRel)/comments' Target='../\(notes)'/><Relationship Id='vml' Type='\(officeRel)/vmlDrawing' Target='../\(vml)'/>"
+            var text="<comments xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'><authors><author>KongSheets</author></authors><commentList>"
+            var shapes="<xml xmlns:v='urn:schemas-microsoft-com:vml' xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel'><v:shapetype id='_x0000_t202' coordsize='21600,21600' o:spt='202' path='m,l,21600r21600,l21600,xe'><v:stroke joinstyle='miter'/><v:path gradientshapeok='t' o:connecttype='rect'/></v:shapetype>"
+            for (i,k) in keys.enumerated(){
+                guard let (r,c)=pos(k),let note=cells[k]?.note else{throw Failure("批注地址错误")}
+                text+="<comment ref='\(k)' authorId='0'><text><t xml:space='preserve'>\(xml(note))</t></text></comment>"
+                shapes+="<v:shape id='_x0000_s\(1025+i)' type='#_x0000_t202' style='position:absolute;width:160pt;height:80pt;visibility:hidden' fillcolor='#ffffe1' o:insetmode='auto'><v:textbox><div style='text-align:left'/></v:textbox><x:ClientData ObjectType='Note'><x:MoveWithCells/><x:SizeWithCells/><x:AutoFill>False</x:AutoFill><x:Row>\(r)</x:Row><x:Column>\(c)</x:Column></x:ClientData></v:shape>"
+            }
+            try add("xl/"+notes,text+"</commentList></comments>")
+            try add("xl/"+vml,shapes+"</xml>")
+        }
+        try add("xl/worksheets/_rels/sheet\(id).xml.rels",rels+"</Relationships>")
+        return keys.isEmpty ? "":"<legacyDrawing xmlns:r='\(officeRel)' r:id='vml'/>"
     }
 }

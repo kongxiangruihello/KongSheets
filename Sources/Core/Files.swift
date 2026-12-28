@@ -137,6 +137,19 @@ extension Book {
                 let style=Int(attr(n,"s")) ?? 0
                 s.set(k,formats.indices.contains(style) ? formats[style].cell(v):Cell(v))
             }}
+            let rgb=attribute(kids(kids(root.rootElement()!,"sheetPr").first ?? root.rootElement()!,"tabColor").first,"rgb")
+            if [6,8].contains(rgb.count),rgb.allSatisfy({$0.isHexDigit}){s.tabColor=String(rgb.suffix(6))}
+            let resolver=ExcelCharts(doc:doc)
+            if let notes=try? resolver.related(path,"comments"),let target=notes.values.first{
+                let part=try doc(target)
+                for n in kids(part.rootElement()!,"commentList").flatMap({kids($0,"comment")}){
+                    let key=attr(n,"ref")
+                    guard let (r,c)=pos(key),r<100000,c<256 else{throw limit}
+                    var cell=s.cells[key] ?? Cell()
+                    cell.note=kids(n,"text").map(txt).joined()
+                    s.set(key,cell)
+                }
+            }
             if s.charts==nil{s.charts=ExcelCharts(doc:doc).load(path,root.rootElement()!,s)}
             b.sheets.append(s)
         }
@@ -146,7 +159,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.tabColor==$1.tabColor && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -174,7 +187,7 @@ extension Book {
             types+="<Override PartName='/xl/\(path)' ContentType='\(mime).worksheet+xml'/>"
             wb+="<sheet name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
             links+="<Relationship Id='rId\(i+1)' Type='\(rel)/worksheet' Target='\(path)'/>"
-            var body="<worksheet xmlns='\(ns)'>\(s.printing?.property ?? "")\(s.geometry.headings)<sheetData>"
+            var body="<worksheet xmlns='\(ns)'>\(s.properties)\(s.geometry.headings)<sheetData>"
             var groups=[Int:[(Int,String)]]()
             for k in s.cells.keys{
                 guard let (r,c)=pos(k) else{throw Failure("无效的单元格地址")}
@@ -196,7 +209,8 @@ extension Book {
                 let data=try JSONEncoder().encode(plots).base64EncodedString()
                 metadata+="<plots sheet=\"\(xml(s.name))\">\(data)</plots>"
             }
-            let drawing=try saveDrawings(i,&types,add)
+            var drawing=try saveDrawings(i,&types,add)
+            drawing += try s.writeNotes(i+1,&types,drawing,add)
             try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.printing?.pageXML ?? "")\(drawing)</worksheet>")
         }
         try add("xl/kongsheets.xml",metadata+"</KongSheets>")

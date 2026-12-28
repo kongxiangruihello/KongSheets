@@ -1,6 +1,7 @@
 import Foundation
 public struct Cell: Codable, Equatable {
     public var raw:String
+    public var note:String?
     public var style:Int
     public var alignment:String?,wrap:Bool?
     public var face:String?, size:Int?, ink:String?, fill:String?, border:Bool?, kind:Int?
@@ -18,6 +19,7 @@ public func pos(_ s:String)->(Int,Int)? {
 }
 public struct Sheet:Codable {
     public var name:String
+    public var tabColor:String?
     public var layout:Layout?
     public var rules:[DataRule]?
     public var charts:[Plot]?

@@ -62,7 +62,6 @@ extension Sheet {
         guard !geometry.merges.contains(where:{$0.overlaps(area)}), (area.bottom-area.top+1)*(area.right-area.left+1)<=100000 else{throw Failure("请避开合并区域，每次填充不超过 10 万格。")}
         let length=across ? area.right-area.left:area.bottom-area.top
         guard length>0 else{throw Failure("请选中起始值及待填充区域。")}
-        let re=try NSRegularExpression(pattern:#"(?i)(?<![A-Z0-9_])(\$?)([A-Z]+)(\$?)([0-9]+)(?![A-Z0-9_(])"#)
         for line in 0...(across ? area.bottom-area.top:area.right-area.left){
             func key(_ j:Int)->String{address(area.top+(across ? line:j),area.left+(across ? j:line))}
             guard let base=cells[key(0)],!base.raw.isEmpty else{throw Failure("起始单元格为空。")}
@@ -73,19 +72,8 @@ extension Sheet {
                     guard let n=start else{throw Failure("序列填充需要数字起点。")}
                     if j==1 && next != nil{continue}
                     v.raw=number(n+Double(j)*(next.map{$0-n} ?? 1))
-                }else if v.raw.hasPrefix("="){
-                    guard !v.raw.contains("\""),!v.raw.contains("!"),!v.raw.contains("[") else{throw Failure("暂不支持该复杂公式的引用调整。")}
-                    let s=NSMutableString(string:v.raw)
-                    for m in re.matches(in:v.raw,range:NSRange(location:0,length:s.length)).reversed(){
-                        func part(_ i:Int)->String{s.substring(with:m.range(at:i))}
-                        guard let (r,c)=pos(part(2).uppercased()+part(4)) else{throw Failure("无效引用")}
-                        let y=r+(!across && part(3).isEmpty ? j:0),x=c+(across && part(1).isEmpty ? j:0)
-                        guard y<1048576,x<16384 else{throw Failure("引用越界")}
-                        let new=part(1)+col(x)+part(3)+String(y+1)
-                        s.replaceCharacters(in:m.range,with:new)
-                    }
-                    v.raw=s as String
-                }
+                }else{v=try v.translated(across ? 0:j,across ? j:0)}
+                v.note=cells[key(j)]?.note
                 set(key(j),v)
             }
         }
