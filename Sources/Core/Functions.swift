@@ -172,7 +172,6 @@ public enum Functions {
                 if data[i].compare(op,a[0]),best==nil || data[i].compare(match<0 ? ">":"<",data[best!]){best=i}
             }
             if let i=best{return result[i]}
-            if a.count>=4{return a[3]}
             throw Failure("#N/A")
         }
         if name=="MATCH"{

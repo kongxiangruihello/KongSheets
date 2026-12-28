@@ -263,6 +263,14 @@ public final class Calculator {
                 if try eval(args[0],k).bool(){return try eval(args[1],k)}
                 return args.count==3 ? try eval(args[2],k):.flag(false)
             }
+            if name=="XLOOKUP",(4...6).contains(args.count){
+                var values=[Value]()
+                for (i,arg) in args.enumerated(){
+                    if i==3{values.append(.blank)}else{values.append(try eval(arg,k))}
+                }
+                do{return try Functions.run(name,values)}
+                catch let error as Failure where error.localizedDescription=="#N/A"{return try eval(args[3],k)}
+            }
             if name=="IFERROR"{
                 guard args.count==2 else{throw Failure("#VALUE!")}
                 do{return try eval(args[0],k)}catch let f as Failure{

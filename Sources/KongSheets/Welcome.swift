@@ -24,21 +24,6 @@ final class Welcome:NSView {
 }
 final class LibraryPage:NSView{override var isFlipped:Bool{true}}
 extension App {
-    func template(_ grade:Bool){
-        var b=Book(),s=Sheet(grade ? "成绩登记":"文献目录")
-        let titles=grade ? ["学号","姓名","平时成绩","期末成绩","总评（40/60）"]:["作者","题名","刊物 / 出版社","年份","页码","备注"]
-        for (i,t) in titles.enumerated(){
-            var c=Cell(t,1);c.fill="216B52";c.ink="FFFFFF";c.size=14
-            s.set(address(0,i),c)
-        }
-        s.geometry.widths=grade ? [0:158,4:170]:[1:280,2:175,5:200]
-        s.geometry.heights[0]=40;s.geometry.freezeRow=true
-        if grade{s.set("E2",Cell("=C2*0.4+D2*0.6"))}
-        b.sheets=[s];start(b,s.name)
-    }
-}
-
-extension App {
     func chartExample(){
         var b=Book(),s=Sheet("成绩分布示例")
         let rows=[["成绩区间","甲班","乙班"],["60 分以下","2","1"],["60–69 分","5","3"],["70–79 分","10","13"],["80–89 分","16","15"],["90 分以上","7","8"]]

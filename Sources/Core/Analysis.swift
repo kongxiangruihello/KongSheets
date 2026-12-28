@@ -51,7 +51,7 @@ public extension Records{
             guard cols.count+groups.count+1<=256 else{throw Failure("列分类过多，请调整透视字段。")}
         }
         guard !rows.isEmpty else{throw Failure("没有可汇总的记录。")}
-        let metrics=column==nil ? Array(0...5):[mode]
+        let metrics=column==nil ? [1,2,0,3,4,5]:[mode]
         guard rows.count<=99998,(rows.count+2)*(groups.count+cols.count+metrics.count)<=500000 else{throw Failure("结果过大，请先筛选数据。")}
         var out=Sheet(column==nil ? "多条件汇总":"数据透视")
         func title(_ s:String)->String{s.isEmpty ? "（空白）":s}
@@ -83,7 +83,11 @@ public extension Records{
         var a=[Double](),blank=0,invalid=0,outside=0
         for r in 1..<(last+1) where !hidden.contains(r){
             let s=value(r,c).trimmingCharacters(in:.whitespacesAndNewlines)
-            if s.isEmpty{blank+=1;continue}
+            if s.isEmpty{
+                if sheet.cells[address(r,c)]?.raw.hasPrefix("=")==true,
+                   !(0...right).contains(where:{!value(r,$0).isEmpty}){continue}
+                blank+=1;continue
+            }
             guard let x=Double(s),x.isFinite else{invalid+=1;continue}
             if kind==1 && !(0...100).contains(x){outside+=1;continue}
             a.append(x)
