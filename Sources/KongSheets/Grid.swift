@@ -377,6 +377,7 @@ final class Grid:NSView {
             item("连续格式刷"){$0.paintStyle(true)}
             item("剪切"){$0.grid.cut(nil)};item("复制"){_=$0.copyCells()};item("粘贴"){$0.pasteCells()}
             item("仅粘贴数值"){$0.pasteCells(1)};item("仅粘贴格式"){$0.pasteCells(3)}
+            item("粘贴数值预览…"){$0.pasteCells(4)};item("转置粘贴数值…"){$0.pasteCells(5)}
             m.addItem(.separator())
             item("插入或编辑批注"){$0.note()};item("编辑链接…"){$0.layoutAction(4)}
             item("插入图片…"){$0.insertPicture()};item("设置数字格式…"){$0.layoutAction(1)}

@@ -1,5 +1,5 @@
 set -euo pipefail
-version=1.3.0
+version=1.4.0
 app=stage/KongSheets.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" AppIcon.iconset
 swift scripts/icon.swift
@@ -34,14 +34,14 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Spreadsheet</string>
 <key>CFBundleTypeRole</key><string>Editor</string>
 <key>LSHandlerRank</key><string>Alternate</string>
-<key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>csv</string></array>
+<key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>csv</string><string>tsv</string></array>
 </dict></array>
 </dict></plist>
 PLIST
@@ -78,10 +78,13 @@ hdiutil verify "$dmg"
 shasum -a 256 "$dmg" "$pkg" | tee SHA256SUMS.txt
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   qa="$(mktemp -d "$RUNNER_TEMP/KongSheetsQA.XXXXXX")"
-  ditto "$app" "$qa/KongSheets.app"
   cp "$dmg" "$qa/test.dmg"
-  plutil -replace CFBundleShortVersionString -string 1.2.0 "$qa/KongSheets.app/Contents/Info.plist"
-  codesign --force -s - "$qa/KongSheets.app"
+  curl -fsSL --retry 3 https://github.com/kongxiangruihello/KongSheets/releases/download/v1.3.0/KongSheets-1.3.0.dmg -o "$qa/previous.dmg"
+  echo "3122c19e4df750481e5aef746299cee9387c0b8741dd4b34409525a99bae100a  $qa/previous.dmg" | shasum -a 256 -c -
+  mkdir "$qa/mount"
+  hdiutil attach -readonly -nobrowse -mountpoint "$qa/mount" "$qa/previous.dmg"
+  ditto "$qa/mount/KongSheets.app" "$qa/KongSheets.app"
+  hdiutil detach "$qa/mount"
   swiftc -parse-as-library Sources/KongSheetsUpdateKit/UpdateInstallCore.swift Sources/KongSheets/AppUpdate.swift Sources/KongSheets/AppUpdateInstaller.swift scripts/UpgradeCheck.swift -o "$qa/check"
   "$qa/check" "$qa" "$version"
   result="$qa/Updates/last-install.json"
@@ -95,7 +98,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,unquote
 r=json.load(open(sys.argv[1]))
 print(r['message'])
-assert r['status']=='installed' and r['version']==sys.argv[2] and r['previousVersion']=='1.2.0'
+assert r['status']=='installed' and r['version']==sys.argv[2] and r['previousVersion']=='1.3.0'
 assert Path(unquote(urlsplit(r['backup']).path)).is_dir()
 print('Isolated DMG upgrade, helper relaunch and retained backup verified')
 PY

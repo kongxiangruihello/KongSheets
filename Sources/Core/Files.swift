@@ -11,13 +11,13 @@ private let rel="http://schemas.openxmlformats.org/officeDocument/2006/relations
 private let pkg="http://schemas.openxmlformats.org/package/2006/relationships"
 private let mime="application/vnd.openxmlformats-officedocument.spreadsheetml"
 extension Book {
-    public func csv(_ i:Int)->String {
+    public func csv(_ i:Int,separator:String=",")->String {
         let s=sheets[i],keys=s.cells.keys.compactMap(pos),calc=Calculator(self,i)
         let last=keys.map{$0.1}.max() ?? 0
         return "\u{feff}"+(0...(keys.map{$0.0}.max() ?? 0)).map{r in
             (0...last).map{c in
                 "\""+calc.display(address(r,c)).replacingOccurrences(of:"\"",with:"\"\"")+"\""
-            }.joined(separator:",")
+            }.joined(separator:separator)
         }.joined(separator:"\r\n")
     }
     public static func table(_ text:String,separator:Character=",")->[[String]] {
@@ -38,8 +38,13 @@ extension Book {
     public static func read(_ url:URL)throws->Book {
         var b=Book()
         let limit=Failure("文件超过编辑限制（10 万行、256 列或解压后 64 MB）。")
-        if url.pathExtension.lowercased()=="csv" {
-            let rows=table(try String(contentsOf:url,encoding:.utf8))
+        let ext=url.pathExtension.lowercased()
+        if ext=="csv" || ext=="tsv" {
+            guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0)<=64*1024*1024 else{throw limit}
+            let data=try Data(contentsOf:url,options:.mappedIfSafe)
+            let utf16=data.starts(with:[0xff,0xfe]) || data.starts(with:[0xfe,0xff])
+            guard let text=String(data:data,encoding:utf16 ? .utf16 : .utf8) else{throw Failure("请使用 UTF-8 或带 BOM 的 UTF-16 文件。")}
+            let rows=try delimited(text,tab:ext=="tsv",maxCells:2000000)
             guard rows.count<=100000 else{throw limit}
             for (r,row) in rows.enumerated(){
                 guard row.count<=256 else{throw limit}

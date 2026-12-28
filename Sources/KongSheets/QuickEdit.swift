@@ -26,22 +26,62 @@ extension Editor{
         let clip=Clip(rows:rows,col:grid.cols.lowerBound,origins:cols,cut:cut,cells:cells,values:values)
         guard let bytes=try? JSONEncoder().encode(clip) else{return false}
         board.clearContents()
-        let text=cells.map{$0.map{$0.raw}.joined(separator:"\t")}.joined(separator:"\n")
+        let text=Book.clipText(values)
         return board.setString(text,forType:.string) && board.setData(bytes,forType:.init("org.kongoffice.range"))
     }
-    func pasteCells(_ mode:Int=0,board:NSPasteboard = .general){
+    func pasteCells(_ action:Int=0,board:NSPasteboard = .general,confirm:((NSAlert)->NSApplication.ModalResponse)?=nil){
         guard let text=board.string(forType:.string) else{return}
         let clip=board.data(forType:.init("org.kongoffice.range")).flatMap{try? JSONDecoder().decode(Clip.self,from:$0)}
-        let cells=clip?.cells ?? Book.table(text,separator:"\t").map{$0.map{Cell($0)}}
+        guard text.utf8.count<=64*1024*1024 else{_=alert("剪贴板文本超过 64 MB");return}
+        let preview=action==4 || action==5
+        let mode=preview ? 1 : action
+        let cells:[[Cell]]
+        do{
+            if preview || clip==nil{
+                let values=try clip?.values ?? Book.delimited(text,tab:true,maxCells:100000)
+                let data=try action==5 ? Book.transposedValues(values) : values
+                cells=data.map{$0.map{Cell($0)}}
+            }else{cells=clip!.cells}
+        }catch{_=alert(error.localizedDescription);return}
         if mode==3 && clip==nil{_=alert("格式粘贴需要先在 KongSheets 中复制。");return}
         if !state.hidden.isEmpty && cells.count>1{_=alert("请先清除筛选再粘贴多行数据。");return}
         guard !cells.isEmpty,grid.r+cells.count<=100000,cells.allSatisfy({grid.c+$0.count<=256}),cells.reduce(0,{$0+$1.count})<=100000 else{_=alert("粘贴范围过大");return}
-        if let a=clip{
+        if !preview,let a=clip{
             guard a.origins.map({$0.count})==cells.map({$0.count}),a.origins.allSatisfy({$0.allSatisfy{(0..<256).contains($0)}}),a.rows.count==cells.count,(0...255).contains(a.col),a.rows.allSatisfy({(0..<100000).contains($0)}),a.values.map({$0.count})==cells.map({$0.count}) else{return}
         }
         let target=Span(grid.r,grid.c,grid.r+cells.count-1,grid.c+max(0,(cells.map{$0.count}.max() ?? 1)-1))
         if sheet.geometry.hiddenRows.contains(where:{(target.top...target.bottom).contains($0)}) || sheet.geometry.hiddenCols.contains(where:{(target.left...target.right).contains($0)}){_=alert("目标区域含隐藏行列，请先取消隐藏。");return}
         if sheet.geometry.merges.contains(where:{$0.overlaps(target)}) && (target.bottom != grid.r || target.right != grid.c){_=alert("请先拆分粘贴区域内的合并单元格");return}
+        var skipEmpty=false
+        if preview{
+            var occupied=0, preserved=0
+            for (r,row) in cells.enumerated(){for (c,v) in row.enumerated(){
+                if v.raw.hasPrefix("="){_=alert("仅粘贴数值时无法写入等号开头的文本。");return}
+                if let old=sheet.cells[address(grid.r+r,grid.c+c)],!old.raw.isEmpty{
+                    occupied+=1
+                    if v.raw.isEmpty{preserved+=1}
+                }
+            }}
+            let panel=NSAlert()
+            panel.messageText=action==5 ? "转置粘贴数值" : "粘贴数值预览"
+            panel.informativeText="\(cells.count) 行 × \(target.right-target.left+1) 列    \(grid.key) → \(address(target.bottom,target.right))\n目标中有 \(occupied) 格已有内容。仅写入数值，保留目标格式。\n预览前 5 行、4 列，↵ 表示换行，⇥ 表示制表符。"
+            let skip=NSButton(checkboxWithTitle:"跳过空白（可保留 \(preserved) 格已有内容）",target:nil,action:nil)
+            skip.state = .on
+            let view=NSView(frame:NSRect(x:0,y:0,width:480,height:CGFloat(32+min(cells.count,5)*26)))
+            skip.frame=NSRect(x:0,y:0,width:480,height:26)
+            view.addSubview(skip)
+            for (r,row) in cells.prefix(5).enumerated(){for (c,v) in row.prefix(4).enumerated(){
+                let sample=String(v.raw.prefix(80)).map{ $0.isNewline ? "↵" : ($0=="\t" ? "⇥" : String($0)) }.joined()
+                let label=NSTextField(labelWithString:sample.isEmpty ? "（空）" : sample)
+                label.lineBreakMode = .byTruncatingTail
+                label.frame=NSRect(x:CGFloat(120*c),y:CGFloat(32+26*(min(cells.count,5)-1-r)),width:114,height:22)
+                view.addSubview(label)
+            }}
+            panel.accessoryView=view
+            panel.addButton(withTitle:"粘贴");panel.addButton(withTitle:"取消")
+            guard (confirm?(panel) ?? panel.runModal()) == .alertFirstButtonReturn else{return}
+            skipEmpty=skip.state == .on
+        }
         var b=book
         do{
             for (r,row) in cells.enumerated(){for (c,var v) in row.enumerated(){
@@ -51,7 +91,8 @@ extension Editor{
                 switch mode{
                 case 1:
                     if clip==nil && v.raw.hasPrefix("="){throw Failure("外部公式没有可用的计算结果，请先复制计算后的数值。")}
-                    old.raw=clip?.values[r][c] ?? v.raw
+                    if skipEmpty && v.raw.isEmpty{continue}
+                    old.raw=preview ? v.raw : (clip?.values[r][c] ?? v.raw)
                     if old.raw.hasPrefix("="){throw Failure("暂不能将等号开头的文字作为纯值粘贴。")}
                 case 2:if !v.raw.hasPrefix("="){continue};old.raw=v.raw
                 case 3:old=old.styled(like:v)

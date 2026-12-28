@@ -67,13 +67,13 @@ final class Editor:NSObject,NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
         let brand=label("KongSheets",18);brand.textColor=green;brand.font=NSFont(name:"Georgia-Bold",size:17)
         func btn(_ s:String,_ f:@escaping(Editor)->Void)->Button{Button(s){[weak self] in if let e=self{e.window.makeFirstResponder(e.grid);e.commit();f(e)}}}
-        let files=Choices("文件",["打开…","另存为…","导出 CSV…","收藏当前文件"]){[weak self] i in
+        let files=Choices("文件",["打开…","另存为…","导出 CSV…","收藏当前文件","导出 TSV…"]){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid);e.commit()
-            switch i{case 0:app.openFile();case 1:_=e.save(true);case 2:e.export()
+            switch i{case 0:app.openFile();case 1:_=e.save(true);case 2:e.export();case 4:e.export("tsv")
             default:if let u=e.destination{app.favorite(u)}else{_=alert("请先保存工作簿")}}
         }
-        let paste=Choices("粘贴",["全部","仅数值","仅公式","仅格式"]){[weak self] i in
+        let paste=Choices("粘贴",["全部","仅数值","仅公式","仅格式","粘贴数值预览…","转置粘贴数值…"]){[weak self] i in
             guard let e=self else{return};e.window.makeFirstResponder(e.grid);e.commit();e.pasteCells(i)
         }
         let paint=btn("格式刷"){$0.paintStyle(NSApp.currentEvent?.modifierFlags.contains(.option)==true)};brushButton=paint
@@ -264,9 +264,9 @@ final class Editor:NSObject,NSTextFieldDelegate {
         do{try workbookTask("正在保存并回读校验…"){try Storage.write(snapshot,to:path)};destination=path;title=path.deletingPathExtension().lastPathComponent;window.title=title;clean();app.recent(path);return true}
         catch{_=alert("保存失败",error.localizedDescription);return false}
     }
-    func export(){
-        let p=NSSavePanel();p.nameFieldStringValue=sheet.name+".csv";p.message="仅导出当前工作表的值，公式和格式不会保留。"
-        guard p.runModal() == .OK,let u=p.url,u.pathExtension.lowercased()=="csv",!app.owns(u) else{return}
-        do{try book.csv(index).write(to:u,atomically:true,encoding:.utf8)}catch{_=alert(error.localizedDescription)}
+    func export(_ ext:String="csv"){
+        let p=NSSavePanel();p.nameFieldStringValue=sheet.name+"."+ext;p.message="仅导出当前工作表的值，公式和格式不会保留。"
+        guard p.runModal() == .OK,let u=p.url,u.pathExtension.lowercased()==ext,!app.owns(u) else{return}
+        do{try book.csv(index,separator:ext=="tsv" ? "\t" : ",").write(to:u,atomically:true,encoding:.utf8)}catch{_=alert(error.localizedDescription)}
     }
 }

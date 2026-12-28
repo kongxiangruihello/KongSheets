@@ -139,7 +139,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
             let rule=NSBox();rule.boxType = .separator;rule.widthAnchor.constraint(equalToConstant:625).isActive=true
             body.addArrangedSubview(stack([header,count,rule]))
             let paths=list(key)
-            if paths.isEmpty{body.addArrangedSubview(label(key=="fav" ? "点击最近文档旁的星标，即可将它加入收藏。":"打开 XLSX 或 CSV 后，文档会出现在这里。",13))}
+            if paths.isEmpty{body.addArrangedSubview(label(key=="fav" ? "点击最近文档旁的星标，即可将它加入收藏。":"打开 XLSX、CSV 或 TSV 后，文档会出现在这里。",13))}
             for path in paths.prefix(5){
                 let u=URL(fileURLWithPath:path)
                 let link=Button(u.lastPathComponent){self.open(u)};link.toolTip=path;link.isBordered=false;link.font = .systemFont(ofSize:14,weight:.medium)
@@ -168,7 +168,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if let u=url{recent(u)}
     }
     func openFile(){
-        let p=NSOpenPanel();p.allowsMultipleSelection=true;p.allowedContentTypes=[UTType(filenameExtension:"xlsx")!, .commaSeparatedText]
+        let p=NSOpenPanel();p.allowsMultipleSelection=true;p.allowedContentTypes=[UTType(filenameExtension:"xlsx")!, .commaSeparatedText, .tabSeparatedText]
         if p.runModal() == .OK{for u in p.urls{open(u)}}
     }
     func open(_ u:URL){

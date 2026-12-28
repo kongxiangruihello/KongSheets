@@ -65,6 +65,26 @@ extension Editor{
         let path=ProcessInfo.processInfo.environment["RUNNER_TEMP"] ?? FileManager.default.temporaryDirectory.path
         let url=URL(fileURLWithPath:path).appendingPathComponent("KongSheets-smoke/edit.xlsx")
         try book.write(url)
+        var sample=Book()
+        let lines="第一行\n第二行\t\"引文\""
+        sample.sheets[0].set("A1",Cell(lines))
+        sample.sheets[0].set("B1",Cell("=2+3"))
+        sample.sheets[0].set("D1",Cell("原文"))
+        change(sample,0)
+        grid.select(0,0);grid.select(1,1,true)
+        guard copyCells(board:board),let plain=board.string(forType:.string),
+              try Book.delimited(plain,tab:true,maxCells:4)==[[lines,"5"],["",""]] else{throw Failure("clipboard values")}
+        grid.select(0,2)
+        pasteCells(4,board:board,confirm:{_ in .alertSecondButtonReturn})
+        guard sheet.cells["C1"]==nil else{throw Failure("cancel preview")}
+        pasteCells(5,board:board,confirm:{_ in .alertFirstButtonReturn})
+        guard sheet.cells["C1"]?.raw==lines,sheet.cells["C2"]?.raw=="5",sheet.cells["D1"]?.raw=="原文" else{throw Failure("transpose")}
+        undo.undo()
+        guard sheet.cells["C1"]==nil,sheet.cells["C2"]==nil else{throw Failure("undo paste")}
+        board.clearContents();board.setString(plain,forType:.string)
+        grid.select(2,0);pasteCells(board:board)
+        guard sheet.cells["A3"]?.raw==lines,sheet.cells["B3"]?.raw=="5" else{throw Failure("external paste")}
+        print("Multiline verified: clipboard, cancel, transpose, skip blanks and undo")
         print("editing checks passed: series, paste, brush, fit, search, sheet copy, move and notes")
     }
 }
