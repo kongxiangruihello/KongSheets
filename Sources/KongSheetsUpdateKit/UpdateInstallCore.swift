@@ -119,6 +119,10 @@ public enum UpdateInstallCore {
         let parent = job.target.deletingLastPathComponent(), lock = parent.appendingPathComponent("."+job.target.lastPathComponent+".update-lock")
         do { try Data(job.id.uuidString.utf8).write(to: lock, options: .withoutOverwriting) } catch { throw UpdateInstallFailure("此应用已有更新任务，请等待完成后再试") }
         let backup = parent.appendingPathComponent(".KongSheets-previous-"+job.original.version+"-"+job.id.uuidString+".app")
+        guard !FileManager.default.fileExists(atPath:backup.path) else{
+            release(lock,id:job.id)
+            throw UpdateInstallFailure("此安装任务已使用，请重新检查更新。")
+        }
         do {
             progress(1, "已核对新旧版本，正在准备安装…")
             try Task.checkCancellation(); try FileManager.default.copyItem(at: job.source, to: backup)
