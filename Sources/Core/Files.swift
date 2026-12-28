@@ -131,7 +131,7 @@ extension Book {
                let end=bytes.range(of:Data("</sheetData>".utf8)),start.upperBound<=end.lowerBound,
                bytes.range(of:Data("<!".utf8))==nil{
                 let reader=LargeSheet(s.name,formats,shared)
-                try reader.parse(bytes)
+                if !reader.fastRows(bytes,start.upperBound..<end.lowerBound){try reader.parse(bytes)}
                 s=reader.sheet;heights=reader.heights;hidden=reader.hidden
                 bytes=bytes[..<start.upperBound]+bytes[end.lowerBound...]
             }
@@ -219,6 +219,7 @@ extension Book {
             wb+="<sheet\(state) name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
             links+="<Relationship Id='rId\(i+1)' Type='\(rel)/worksheet' Target='\(path)'/>"
             var body="<worksheet xmlns='\(ns)'>\(s.properties)\(s.geometry.headings)<sheetData>"
+            body.reserveCapacity(min(64*1024*1024,s.cells.count*44))
             var groups=[Int:[(Int,String)]]()
             for k in s.cells.keys{
                 guard let (r,c)=pos(k) else{throw Failure("无效的单元格地址")}
@@ -233,7 +234,7 @@ extension Book {
                     body+="<c r='\(k)' s='\(table.index(cell))'"
                     if let runs=cell.runs,runs.map({$0.text}).joined()==v{body+=" t='inlineStr'><is>"+runs.map{$0.xmlText}.joined()+"</is></c>"}
                     else if v.first=="="{body+="><f>\(xml(lookupXML(String(v.dropFirst()),writing:true)))</f></c>"}
-                    else if Double(v)?.isFinite==true,v.count<=15,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
+                    else if v.utf8.count<=15,Double(v)?.isFinite==true,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
                 body+="</row>"

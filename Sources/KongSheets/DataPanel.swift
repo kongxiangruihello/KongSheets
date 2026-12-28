@@ -80,6 +80,7 @@ extension Editor {
         if action==3{showFilter(grid.c);return}
         if action==14{state.flags=[];updateFilter();showStatistics();grid.needsDisplay=true;return}
         if action==4{state.reset();applyFilters([],enabled:false);return}
+        if [0,1,2,10,11].contains(action) && (!sheet.geometry.hiddenRows.isEmpty || !sheet.geometry.hiddenCols.isEmpty){_=alert("请先显示隐藏行列，以免移动未显示的数据。");return}
         if !state.hidden.isEmpty && action != 13{_=alert("请先显示全部行，避免修改隐藏数据。");return}
         let t=records,c=grid.c,area=grid.area
         let names=(0...max(t.right,c)).map{col($0)+"  "+String(t.value(0,$0).prefix(20))}

@@ -26,7 +26,7 @@ extension Editor {
             Choices(name,items){[weak self] i in
                 guard let e=self else{return}
                 e.window.makeFirstResponder(e.grid);e.commit()
-                if !e.state.hidden.isEmpty && ["合并","填充","行列"].contains(name){_=alert("请先清除筛选再调整选区。");return}
+                if (!e.state.hidden.isEmpty || !e.sheet.geometry.hiddenRows.isEmpty || !e.sheet.geometry.hiddenCols.isEmpty) && ["合并","填充","行列"].contains(name){_=alert("请先清除筛选并显示隐藏行列再调整选区。");return}
                 f(e,i)
             }
         }

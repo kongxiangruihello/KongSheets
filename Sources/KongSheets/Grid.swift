@@ -65,7 +65,11 @@ final class Grid:NSView {
             for row in filteredRows{sizes[row]=0}
             v.update(sizes)
         }
-        model=m;setFrameSize(NSSize(width:h.at(256),height:v.at(100000)))
+        model=m
+        let photos=owner.sheet.pictures ?? []
+        let width=photos.map{CGFloat($0.x+$0.width)+25}.max() ?? 0
+        let height=photos.map{CGFloat($0.y+$0.height)+25}.max() ?? 0
+        setFrameSize(NSSize(width:max(width,h.at(256)),height:max(height,v.at(100000))))
     }
     func span(_ row:Int,_ column:Int)->Span{
         model.merges.first{$0.contains(row,column)} ?? Span(row,column,row,column)
@@ -267,7 +271,7 @@ final class Grid:NSView {
     @objc func fillDown(_ sender:Any?){fill(false)}
     @objc func fillRight(_ sender:Any?){fill(true)}
     private func fill(_ across:Bool){
-        guard filteredRows.isEmpty else{_=alert("请先清除筛选再填充");return}
+        guard filteredRows.isEmpty,model.hiddenCols.isEmpty else{_=alert("请先显示全部行列再填充");return}
         owner.modify{try $0.fill(area,across:across,series:false)}
     }
     @objc func copy(_ sender:Any?){owner.copyCells()}

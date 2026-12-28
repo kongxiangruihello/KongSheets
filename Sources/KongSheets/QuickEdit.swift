@@ -120,7 +120,7 @@ extension Editor{
         }
     }
     func dragFill(_ a:Span,_ end:Int,_ across:Bool){
-        guard state.hidden.isEmpty else{_=alert("请先清除筛选再拖动填充");return}
+        guard state.hidden.isEmpty,sheet.geometry.hiddenRows.isEmpty,sheet.geometry.hiddenCols.isEmpty else{_=alert("请先显示隐藏行列再拖动填充");return}
         do{
             var b=book
             try b.sheets[index].extendSelection(a,to:end,across:across)

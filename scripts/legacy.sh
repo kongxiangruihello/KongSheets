@@ -13,4 +13,6 @@ b.sheets.append(Sheet("第二张表"))
 try b.write(URL(fileURLWithPath:CommandLine.arguments[1]))
 SWIFT
 swift run --package-path "$base" KongSheets "$RUNNER_TEMP/legacy.xlsx"
+echo "Baseline v0.8.0 on this runner"
+swift test --package-path "$base" --filter PrintTests.testLargeWorkbook
 echo "LEGACY_PATH=$RUNNER_TEMP/legacy.xlsx" >> "$GITHUB_ENV"

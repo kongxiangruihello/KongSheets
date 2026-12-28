@@ -23,6 +23,7 @@ struct Styles {
     var indexes=[Format():0]
     mutating func index(_ value:Cell)->Int{
         let fmt=Format(value)
+        if fmt==items[0]{return 0}
         if let n=indexes[fmt]{return n}
         let n=items.count;items.append(fmt);indexes[fmt]=n;return n
     }

@@ -53,3 +53,56 @@ final class LargeSheet:NSObject,XMLParserDelegate{
         sheet.set(key,formats.indices.contains(style) ? formats[style].cell(value):Cell(value))
     }
 }
+
+// A narrow path for the flat worksheet grammar emitted by our XLSX writer.
+// Consume every token, never interpolate entities or guess unfamiliar markup.
+// External dialects, rich text, dates with other syntax etc. use XMLParser.
+private let simpleRows=try! NSRegularExpression(pattern:#"<row(?: ht='([0-9.]+)' customHeight='1')?( hidden='1')? r='([0-9]+)'>|(</row>)|<c r='([A-Z]{1,2}[0-9]+)' s='([0-9]+)'(?:><v>(-?[0-9]+(?:\.[0-9]+)?)</v>|><f>([^<>&\r]+)</f>| t='inlineStr'><is><t xml:space='preserve'>([^<>]*+)</t></is>)</c>"#)
+extension LargeSheet{
+    func fastRows(_ bytes:Data,_ range:Range<Int>)->Bool{
+        guard range.count>524288,bytes[range].starts(with:Data("<row".utf8)),
+              let source=String(data:bytes[range],encoding:.utf8) else{return false}
+        let text=source as NSString,full=NSRange(location:0,length:text.length)
+        var cursor=0,inside=false,row=0
+        var cells=[String:Cell](minimumCapacity:min(250000,range.count/42))
+        var heights=[Int:Int](),hidden=Set<Int>()
+        let plain=formats.first==Format()
+        simpleRows.enumerateMatches(in:source,range:full){match,_,stop in
+            guard let m=match,m.range.location==cursor else{stop.pointee=true;return}
+            func has(_ i:Int)->Bool{m.range(at:i).location != NSNotFound}
+            func field(_ i:Int)->String{text.substring(with:m.range(at:i))}
+            if has(3){
+                guard !inside,let n=Int(field(3)),n>row,n<=100000 else{stop.pointee=true;return}
+                row=n;inside=true
+                if has(1){
+                    guard let h=Double(field(1)),h.isFinite else{stop.pointee=true;return}
+                    heights[row-1]=Int(min(400,max(20,h/0.75)).rounded())
+                }
+                if has(2){hidden.insert(row-1)}
+            }else if has(4){
+                guard inside else{stop.pointee=true;return};inside=false
+            }else{
+                let k=field(5)
+                guard inside,let (y,x)=pos(k),x<256,y==row-1,let style=Int(field(6)),self.formats.indices.contains(style) else{stop.pointee=true;return}
+                let raw:String
+                if has(7){raw=field(7)}
+                else if has(8){raw="="+lookupXML(field(8),writing:false)}
+                else{
+                    var value=field(9)
+                    if value.contains("&"){
+                        for (key,s) in [("&lt;","<"),("&gt;",">"),("&quot;","\""),("&#13;","\r")]{value=value.replacingOccurrences(of:key,with:s)}
+                        if value.replacingOccurrences(of:"&amp;",with:"").contains("&"){stop.pointee=true;return}
+                        value=value.replacingOccurrences(of:"&amp;",with:"&")
+                    }
+                    raw=value
+                }
+                if style==0 && plain && !raw.isEmpty{cells[k]=Cell(raw)}
+                else{let cell=self.formats[style].cell(raw);cells[k]=cell == Cell() ? nil:cell}
+            }
+            cursor=NSMaxRange(m.range)
+        }
+        guard !inside,cursor==full.length else{return false}
+        sheet.cells=cells;self.heights=heights;self.hidden=hidden
+        return true
+    }
+}
