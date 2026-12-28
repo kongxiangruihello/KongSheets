@@ -10,7 +10,17 @@ extension Editor{
         b.sheets.append(Sheet("班级二"));b.sheets[1].set("D5",Cell("期末成绩"))
         change(b,0)
         grid.select(0,0)
-        dragFill(Span(0,0,0,1),3,false)
+        grid.select(0,1,true)
+        grid.scrollToVisible(grid.box(Span(0,0,3,1)))
+        func mouse(_ type:NSEvent.EventType,_ point:NSPoint)throws->NSEvent{
+            guard let event=NSEvent.mouseEvent(with:type,location:grid.convert(point,to:nil),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else{throw Failure("mouse event")}
+            return event
+        }
+        let handle=grid.handle,destination=grid.box(Span(3,1,3,1))
+        let finish=NSPoint(x:destination.midX,y:destination.midY)
+        grid.mouseDown(with:try mouse(.leftMouseDown,NSPoint(x:handle.midX,y:handle.midY)))
+        grid.mouseDragged(with:try mouse(.leftMouseDragged,finish))
+        grid.mouseUp(with:try mouse(.leftMouseUp,finish))
         guard calc.display("B4")=="44" else{throw Failure("drag recalc")}
         let board=NSPasteboard.withUniqueName()
         defer{board.releaseGlobally()}

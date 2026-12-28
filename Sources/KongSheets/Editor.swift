@@ -67,7 +67,21 @@ final class Editor:NSObject,NSTextFieldDelegate {
         let top=stack([brand,btn("首页"){_ in app.home()},files,btn("保存"){e in _=e.save()},btn("打印"){$0.openPrint()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},paste,paint,btn("批注"){$0.note()},btn("查找"){$0.toggleFind()},dataMenu(),plotMenu()])
         top.spacing=5
         for v in top.arrangedSubviews{if let b=v as? Button{b.font = .systemFont(ofSize:12)}}
+        let icons=["首页":"house","保存":"square.and.arrow.down","打印":"printer","撤销":"arrow.uturn.backward","重做":"arrow.uturn.forward","查找":"magnifyingglass","批注":"note.text","格式刷":"paintbrush"]
+        for case let b as Button in top.arrangedSubviews{
+            if let symbol=icons[b.title],let image=NSImage(systemSymbolName:symbol,accessibilityDescription:b.title){
+                b.image=image;b.toolTip=b.title
+                b.imagePosition=["首页","打印","撤销","重做","查找"].contains(b.title) ? .imageOnly:.imageLeading
+                b.contentTintColor=green
+            }
+        }
         let bar=tools()
+        for row in [top,bar]{
+            row.wantsLayer=true;row.layer?.cornerRadius=8
+            row.layer?.backgroundColor=green.withAlphaComponent(0.055).cgColor
+            row.edgeInsets=NSEdgeInsets(top:5,left:8,bottom:5,right:8)
+            row.distribution = .equalSpacing
+        }
         formula.delegate=self;formula.placeholderString="输入文字、数字或公式，例如 =SUM(B2:B10)"
         formula.font = .monospacedSystemFont(ofSize:14,weight:.regular)
         location.widthAnchor.constraint(equalToConstant:85).isActive=true
@@ -78,7 +92,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
         tabs.widthAnchor.constraint(lessThanOrEqualToConstant:210).isActive=true
         let foot=stack([tabs,btn("＋"){$0.add()},manage,status])
         let body=stack([top,bar,filterBar(),searchBar(),line,assistant.hint,scroll,foot],true)
-        for v in [line,assistant.hint,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
+        for v in [top,bar,line,assistant.hint,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
         display(body,in:w);refresh();w.makeFirstResponder(grid)
     }
     @objc func scrolled(){grid.needsDisplay=true;grid.positionEditor()}

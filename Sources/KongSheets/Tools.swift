@@ -70,6 +70,10 @@ extension Editor {
             else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}
         }
         let bar=stack([fontMenu,sizeMenu,Button("B"){[weak self] in self?.format(1)},Button("I"){[weak self] in self?.format(2)},colorMenu,fillMenu,formatMenu,merge,fillTool,freeze,structure])
+        for case let b as Button in bar.arrangedSubviews{
+            b.toolTip=b.title=="B" ? "粗体 ⌘B":"斜体 ⌘I"
+            b.font=b.title=="B" ? .boldSystemFont(ofSize:13):NSFontManager.shared.convert(.systemFont(ofSize:13),toHaveTrait:.italicFontMask)
+        }
         bar.spacing=4;return bar
     }
     func searchBar()->NSStackView{
