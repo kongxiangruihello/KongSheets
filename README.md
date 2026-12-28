@@ -1,4 +1,4 @@
-# KongSheets 1.7.0
+# KongSheets 1.7.1
 
 <img src="scripts/Icon.png" width="128" alt="KongSheets 1.4.1 蓝色表格与铅笔图标">
 
@@ -15,6 +15,10 @@ KongOffice 的原生 macOS 15+ 基础电子表格，支持 Apple 芯片和 Intel
 - 本地开发用 swift test，构建用 bash scripts/package.sh。依赖 ZIPFoundation 0.9.19。
 
 [版本下载](https://github.com/kongxiangruihello/KongSheets/releases)
+
+## KongSheets 1.7.1 · 翡翠绿图标
+
+表格网格与柱状图采用翡翠绿底板，便于在 Dock 中区分三款办公应用。
 
 ## KongSheets 1.7.0 · 智能填充和快速统计
 
