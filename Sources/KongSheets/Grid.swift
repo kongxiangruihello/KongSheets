@@ -277,4 +277,33 @@ final class Grid:NSView {
     @objc func copy(_ sender:Any?){owner.copyCells()}
     @objc func paste(_ sender:Any?){owner.pasteCells()}
     @objc func cut(_ sender:Any?){guard extra.isEmpty else{_=alert("多区域请使用复制");return};if owner.copyCells(cut:true){owner.apply{var v=$0;v.raw="";v.note=nil;return v}}}
+
+    override func rightMouseDown(with event:NSEvent){
+        window?.makeFirstResponder(self);owner.commit()
+        let p=convert(event.locationInWindow,from:nil),m=NSMenu()
+        let (a,b)=point(p)
+        let row=p.x<visibleRect.minX+52,column=p.y<visibleRect.minY+28
+        if row || column || !blocks.contains(where:{$0.contains(a,b)}){select(a,b)}
+        func item(_ title:String,_ action:@escaping(Editor)->Void){m.addItem(ActionItem(title){[weak self] in if let e=self?.owner{action(e)}})}
+        if row || column{
+            let name=row ? "行":"列"
+            item("插入"+name){$0.shift(row,1)}
+            item("删除当前"+name){$0.shift(row,-1)}
+            item("自动调整"+(row ? "行高":"列宽")){$0.fit(row,row ? a...a:b...b)}
+            item("隐藏"+name){$0.layoutAction(row ? 8:9)}
+            item("显示全部行列"){$0.layoutAction(10)}
+        }else{
+            item("剪切"){$0.grid.cut(nil)};item("复制"){_=$0.copyCells()};item("粘贴"){$0.pasteCells()}
+            item("仅粘贴数值"){$0.pasteCells(1)};item("仅粘贴格式"){$0.pasteCells(3)}
+            m.addItem(.separator())
+            item("插入或编辑批注"){$0.note()};item("编辑链接…"){$0.layoutAction(4)}
+            item("插入图片…"){$0.insertPicture()};item("设置数字格式…"){$0.layoutAction(1)}
+            item("设置边框…"){$0.layoutAction(0)};item("冻结至此处"){$0.layoutAction(6)}
+            item("清除内容"){$0.clear()}
+        }
+        NSMenu.popUpContextMenu(m,with:event,for:self)
+    }
+    override func swipe(with event:NSEvent){
+        if event.deltaX != 0{app.cycle(event.deltaX>0 ? -1:1)}else{super.swipe(with:event)}
+    }
 }

@@ -38,18 +38,28 @@ final class Editor:NSObject,NSTextFieldDelegate {
     var book=Book(),index=0
     var sheet:Sheet{book.sheets[index]}
     var calc=Calculator(Sheet(""))
-    let grid=Grid(),formula=NSTextField(),location=label("A1"),status=label(""),tabs=NSPopUpButton()
+    let grid=Grid(),formula=NSTextField(),location=label("A1"),status=label(""),tabs=SheetPicker(frame:.zero,pullsDown:false)
     let undo=UndoManager()
     var window:NSWindow
     var destination:URL?
     var dirty=false
     var pending:DispatchWorkItem?
-    static let recovery=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("KongSheets/draft.json")
+    var title="",original:URL?
+    var page:NSView!
+    var draftURL=Storage.drafts
+    let documentTabs=NSStackView()
+    var toolRows=[NSStackView](),toolItems=[[NSView]]()
+    var focusViews=[NSView]()
+    var viewport:NSScrollView!
     init(_ w:NSWindow,_ b:Book,_ name:String){
         book=b;window=w;index=b.sheets.firstIndex{$0.visibility==nil} ?? 0;super.init()
+        title=name
+        let safe=String(name.prefix(42)).replacingOccurrences(of:"/",with:"-")
+        draftURL=Storage.drafts.appendingPathComponent(UUID().uuidString+"-"+safe+".json")
         w.title=name;undo.levelsOfUndo=40
         grid.owner=self;grid.resizeGrid()
         let scroll=NSScrollView()
+        viewport=scroll;scroll.allowsMagnification=true;scroll.minMagnification=0.5;scroll.maxMagnification=2.5
         scroll.hasHorizontalScroller=true;scroll.hasVerticalScroller=true;scroll.documentView=grid
         scroll.contentView.postsBoundsChangedNotifications=true
         NotificationCenter.default.addObserver(self,selector:#selector(scrolled),name:NSView.boundsDidChangeNotification,object:scroll.contentView)
@@ -88,14 +98,17 @@ final class Editor:NSObject,NSTextFieldDelegate {
         location.widthAnchor.constraint(equalToConstant:85).isActive=true
         let line=setupBar()
         formula.setContentHuggingPriority(.defaultLow,for:.horizontal)
-        tabs.target=self;tabs.action=#selector(changeTab)
+        tabs.editor=self;tabs.target=self;tabs.action=#selector(changeTab)
         let manage=Choices("工作表",["复制当前工作表","向前移动","向后移动","重命名","删除工作表","清除标签颜色","松绿","靛蓝","朱红","紫藤","秋金"]){[weak self] in self?.sheetCommand($0)}
         tabs.widthAnchor.constraint(lessThanOrEqualToConstant:210).isActive=true
         status.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium);status.textColor = .secondaryLabelColor
         let foot=stack([tabs,btn("＋"){$0.add()},manage,status])
-        let body=stack([top,bar,filterBar(),searchBar(),line,assistant.hint,scroll,foot],true)
+        documentTabs.spacing=4
+        toolRows=[top,bar];toolItems=toolRows.map{$0.arrangedSubviews}
+        focusViews=[documentTabs,top,bar,assistant.hint]
+        let body=stack([documentTabs,top,bar,filterBar(),searchBar(),line,assistant.hint,scroll,foot],true)
         for v in [top,bar,line,assistant.hint,scroll]{v.widthAnchor.constraint(equalTo:body.widthAnchor).isActive=true}
-        display(body,in:w);refresh();w.makeFirstResponder(grid)
+        display(body,in:w);page=w.contentView;refresh();w.makeFirstResponder(grid)
     }
     @objc func scrolled(){grid.needsDisplay=true;grid.positionEditor()}
     func refresh(_ changed:String?=nil){
@@ -116,7 +129,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func info(){
         let g=grid
-        location.stringValue=g.key
+        indicateFormat();location.stringValue=g.key
         formula.stringValue=sheet.cells[g.key]?.raw ?? ""
         showHelp()
         if formula.stringValue.hasPrefix("="),let reason=Functions.errors[calc.display(g.key)]{
@@ -148,17 +161,12 @@ final class Editor:NSObject,NSTextFieldDelegate {
         book=b;index=b.sheets[i].visibility==nil ? i:(b.sheets.firstIndex{$0.visibility==nil} ?? 0);refresh(changed);mark()
     }
     func mark(){
+        let wasDirty=dirty
         dirty=true;window.isDocumentEdited=true;pending?.cancel()
+        if !wasDirty{app.refreshTabs()}
         let task=DispatchWorkItem{[weak self] in self?.backup()}
         pending=task;DispatchQueue.main.asyncAfter(deadline:.now()+0.7,execute:task)
     }
-    func backup(){
-        guard dirty else{return}
-        do{try FileManager.default.createDirectory(at:Self.recovery.deletingLastPathComponent(),withIntermediateDirectories:true)
-            try JSONEncoder().encode(book).write(to:Self.recovery,options:.atomic)
-        }catch{status.stringValue="恢复副本保存失败，请立即另存为"}
-    }
-    func clean(){dirty=false;pending?.cancel();window.isDocumentEdited=false;try? FileManager.default.removeItem(at:Self.recovery)}
     func edit(_ value:String?){grid.begin(value)}
     func controlTextDidChange(_ obj:Notification){
         if (obj.object as? NSTextField) === grid.inline{formula.stringValue=grid.inline.stringValue}
@@ -231,7 +239,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func leave()->Bool{
         commit();guard dirty else{return true}
-        switch alert("保存对工作簿的修改？",window.title,["保存","取消","不保存"]){case 0:return save();case 2:clean();return true;default:return false}
+        switch alert("保存对工作簿的修改？",title,["保存","取消","不保存"]){case 0:return save();case 2:clean();return true;default:return false}
     }
     func save(_ other:Bool=false)->Bool{
         commit()
@@ -239,17 +247,17 @@ final class Editor:NSObject,NSTextFieldDelegate {
         var u=destination
         if other || u==nil {
             let panel=NSSavePanel();panel.nameFieldStringValue=window.title+" 副本.xlsx"
-            guard panel.runModal() == .OK,let path=panel.url,path.pathExtension.lowercased()=="xlsx",path != app.source else{return false}
+            guard panel.runModal() == .OK,let path=panel.url,path.pathExtension.lowercased()=="xlsx",!app.owns(path,except:self) else{return false}
             u=path
         }
         guard let path=u else{return false}
         let snapshot=book
-        do{try workbookTask("正在保存并回读校验…"){try snapshot.write(path)};destination=path;window.title=path.deletingPathExtension().lastPathComponent;clean();app.recent(path);return true}
+        do{try workbookTask("正在保存并回读校验…"){try Storage.write(snapshot,to:path)};destination=path;title=path.deletingPathExtension().lastPathComponent;window.title=title;clean();app.recent(path);return true}
         catch{_=alert("保存失败",error.localizedDescription);return false}
     }
     func export(){
         let p=NSSavePanel();p.nameFieldStringValue=sheet.name+".csv";p.message="仅导出当前工作表的值，公式和格式不会保留。"
-        guard p.runModal() == .OK,let u=p.url,u.pathExtension.lowercased()=="csv",u != app.source else{return}
+        guard p.runModal() == .OK,let u=p.url,u.pathExtension.lowercased()=="csv",!app.owns(u) else{return}
         do{try book.csv(index).write(to:u,atomically:true,encoding:.utf8)}catch{_=alert(error.localizedDescription)}
     }
 }

@@ -3,24 +3,27 @@ import Core
 import UniformTypeIdentifiers
 let defaults=UserDefaults.standard
 final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
-    var editor:Editor?,source:URL?
+    var editor:Editor?,documents=[Editor](),focus=false
     let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1140,height:730),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
     func applicationDidFinishLaunching(_ notification:Notification){
+        theme(nil)
         w.minSize=NSSize(width:920,height:500);w.center();w.delegate=self;w.isReleasedWhenClosed=false
         let main=NSMenu()
         func menu(_ title:String,_ entries:[(String,String,String)]){
             let m=NSMenu(title:title);let root=NSMenuItem();main.addItem(root);root.submenu=m
             for (t,a,k) in entries{
                 let item=m.addItem(withTitle:t,action:NSSelectorFromString(a+":"),keyEquivalent:k)
-                if ["redoAction","pasteValues","editNote"].contains(a){item.keyEquivalentModifierMask=[.command,.shift]}
+                if ["redoAction","pasteValues","editNote","saveAll","priorDocument","nextDocument","focusMode"].contains(a){item.keyEquivalentModifierMask=[.command,.shift]}
                 if a=="pasteFormats"{item.keyEquivalentModifierMask=[.command,.option]}
                 if self.responds(to:item.action){item.target=self}
             }
         }
-        menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
-        menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("返回首页","back","w")])
+        menu("KongSheets",[("关于 KongSheets","orderFrontStandardAboutPanel",""),("检查更新…","updates",""),("回退至 0.9.0…","rollback",""),("设置…","settings",","),("退出 KongSheets","terminate","q")])
+        menu("文件",[("新建","newBook","n"),("打开…","choose","o"),("保存","saveBook","s"),("打印预览与导出 PDF…","printBook","p"),("全部保存","saveAll","s"),("历史版本…","history",""),("关闭标签页","back","w")])
         menu("编辑",[("撤销","undoAction","z"),("重做","redoAction","z"),("剪切","cut","x"),("复制","copy","c"),("粘贴","paste","v"),("全选","selectAll","a"),("查找与替换…","findCells","f")])
         menu("单元格",[("仅粘贴数值","pasteValues","v"),("仅粘贴格式","pasteFormats","v"),("向下填充","fillDown","d"),("向右填充","fillRight","r"),("粗体","boldCell","b"),("斜体","italicCell","i"),("编辑批注","editNote","m")])
+        menu("视图",[("上一个工作簿","priorDocument","["),("下一个工作簿","nextDocument","]"),("沉浸式编辑","focusMode","f"),("自定义工具栏…","customTools",""),("放大","zoomIn","="),("缩小","zoomOut","-"),("实际大小","zoomReset","0"),("跟随系统","theme",""),("浅色模式","theme",""),("深色模式","theme","")])
+        for (i,item) in (main.items.last?.submenu?.items.suffix(3) ?? []).enumerated(){item.tag=i}
         NSApp.mainMenu=main
         if CommandLine.arguments.contains("--smoke-test"){
             func trace(_ msg:String){FileHandle.standardError.write(Data((msg+"\n").utf8))}
@@ -103,6 +106,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if defaults.object(forKey:"auto") as? Bool ?? true {Updater.check(false)}
     }
     @objc func findCells(_ s:Any?){editor?.toggleFind()}
+    @objc func rollback(_ s:Any?){Updater.check(true,rollback:true)}
     @objc func updates(_ s:Any?){Updater.check(true)}
     @objc func settings(_ s:Any?){
         let flag=defaults.object(forKey:"auto") as? Bool ?? true
@@ -110,7 +114,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
     @objc func newBook(_ s:Any?){start(Book(),"未命名")}
     @objc func choose(_ s:Any?){openFile()}
-    @objc func back(_ s:Any?){home()}
+    @objc func back(_ s:Any?){if let d=editor{closeTab(d)}else{w.performClose(nil)}}
     @objc func printBook(_ s:Any?){editor?.openPrint()}
     @objc func saveBook(_ s:Any?){_=editor?.save()}
     @objc func undoAction(_ s:Any?){editor?.commit();editor?.undo.undo()}
@@ -124,18 +128,12 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if editor==nil{home()}else{_=alert(a.contains(u.path) ? "已收藏":"已取消收藏")}
     }
     func home(){
-        guard editor?.leave() != false else{return}
-        editor=nil;source=nil;w.title="KongOffice   ·   KongSheets"
+        suspend();editor=nil;w.isDocumentEdited=false;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
         let actions=stack([new,Button("打开表格…"){self.openFile()},Choices("教学与科研模板",Templates.names){i in self.start(Templates.make(i),Templates.names[i])},Button("成绩管理"){self.start(Templates.make(0),Templates.names[0])},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
         let body=stack([Welcome(),actions],true);body.spacing=16
-        if FileManager.default.fileExists(atPath:Editor.recovery.path){
-            body.addArrangedSubview(Button("恢复上次未保存的工作簿"){
-                do{let b=try JSONDecoder().decode(Book.self,from:Data(contentsOf:Editor.recovery));self.start(b,"恢复副本",recover:true)}
-                catch{_=alert(error.localizedDescription)}
-            })
-        }
+        historyButtons(body)
         for (key,name) in [("fav","收藏"),("recent","最近打开")] {
             let header=label(name,18);header.textColor=green
             let count=label(String(list(key).count),12);count.textColor = .secondaryLabelColor
@@ -156,13 +154,14 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         body.frame=NSRect(origin:NSPoint(x:36,y:35),size:body.fittingSize);content.addSubview(body);sc.documentView=content
         sc.drawsBackground=false;display(sc,in:w)
     }
-    func start(_ b:Book,_ name:String,_ url:URL?=nil,recover:Bool=false){
-        guard editor?.leave() != false else{return}
-        if !recover && FileManager.default.fileExists(atPath:Editor.recovery.path){
-            guard alert("仍有未恢复的草稿","继续将丢弃上一份草稿。",["取消","丢弃并继续"])==1 else{return}
-            try? FileManager.default.removeItem(at:Editor.recovery)
-        }
-        source=url;editor=Editor(w,b,name);if recover{editor?.mark()}
+    func start(_ b:Book,_ name:String,_ url:URL?=nil,recover:Bool=false,draft:URL?=nil){
+        suspend();editor=nil
+        var title=name,n=1
+        while documents.contains(where:{$0.title==title}){n+=1;title=name+" "+String(n)}
+        let d=Editor(w,b,title);d.original=url
+        if let u=draft,u.deletingLastPathComponent().path==Storage.drafts.path{d.draftURL=u}
+        documents.append(d);activate(d)
+        if recover{d.mark()}
         if let u=url{recent(u)}
     }
     func openFile(){
@@ -170,14 +169,15 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if p.runModal() == .OK,let u=p.url{open(u)}
     }
     func open(_ u:URL){
+        if let d=documents.first(where:{Storage.same($0.original,u) || Storage.same($0.destination,u)}){activate(d);return}
         do{let b=try workbookTask("正在读取工作簿和格式…"){try Book.read(u)}
             if alert("以副本编辑", "原件将保留。可在「排版 → 兼容性检查」查看可能简化的内容。以 = 开头的内容按公式处理。",["继续","取消"])==0{start(b,u.deletingPathExtension().lastPathComponent,u)}
         }catch{_=alert("无法打开",error.localizedDescription)}
     }
-    func application(_ sender:NSApplication,open urls:[URL]){if let u=urls.first{open(u)}}
-    func windowShouldClose(_ sender:NSWindow)->Bool{if editor?.leave()==false{return false};editor=nil;return true}
+    func application(_ sender:NSApplication,open urls:[URL]){for u in urls{open(u)}}
+    func windowShouldClose(_ sender:NSWindow)->Bool{closeAll()}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{true}
-    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{editor?.leave()==false ? .terminateCancel:.terminateNow}
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{closeAll() ? .terminateNow:.terminateCancel}
 }
 let application=NSApplication.shared
 let app=App()

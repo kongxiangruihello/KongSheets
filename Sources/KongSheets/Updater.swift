@@ -72,7 +72,7 @@ enum Updater {
     }
     private static var currentWindow:ProgressWindow?
     private static var job:Task<Void,Never>?
-    static func check(_ manual:Bool){
+    static func check(_ manual:Bool,rollback:Bool=false){
         if let panel=currentWindow{if manual{panel.show()};return}
         let panel=ProgressWindow()
         currentWindow=panel
@@ -82,7 +82,8 @@ enum Updater {
             defer{panel.window.orderOut(nil);currentWindow=nil;job=nil}
             var confirmed=false
             do{
-                let endpoint=URL(string:"https://api.github.com/repos/kongxiangruihello/KongSheets/releases/latest")!
+                let suffix=rollback ? "tags/v0.9.0":"latest"
+                let endpoint=URL(string:"https://api.github.com/repos/kongxiangruihello/KongSheets/releases/"+suffix)!
                 let (data,response)=try await URLSession.shared.data(from:endpoint)
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode==200 else{throw Issue.invalid}
@@ -91,9 +92,11 @@ enum Updater {
                 let v=String(release.tag_name.dropFirst())
                 let visible=panel.window.isVisible
                 panel.window.orderOut(nil)
-                guard v.compare(current,options:.numeric) == .orderedDescending else{if visible{_=alert("已是最新版本",current)};return}
+                guard rollback ? (v=="0.9.0" && current=="1.0.0"):(v.compare(current,options:.numeric) == .orderedDescending) else{if visible{_=alert("已是最新版本",current)};return}
                 let asset=try release.installer(v)
-                guard alert("发现 KongSheets \(v)","下载并校验后，可退出旧版并在 macOS 安装器中查看安装进度。",["下载更新","稍后"])==0 else{return}
+                let title=rollback ? "回退至 KongSheets 0.9.0？":"发现 KongSheets "+v
+                let detail=rollback ? "旧版不支持 1.0 新增函数、多标签及历史恢复。请先备份所有工作簿。校验后将打开旧版安装包。":"下载并校验后，可退出旧版并在 macOS 安装器中查看安装进度。"
+                guard alert(title,detail,[rollback ? "下载旧版":"下载更新","稍后"])==0 else{return}
                 confirmed=true;panel.show()
                 panel.stage("正在下载 KongSheets "+v,"等待服务器响应…")
                 let meter=DownloadMeter{[weak panel] bytes,size in
@@ -115,10 +118,7 @@ enum Updater {
                 guard hash==asset.digest else{throw Issue.integrity}
                 panel.window.orderOut(nil)
                 guard alert("安装包已校验","继续将退出 KongSheets，打开 macOS 安装器。请按提示安装到“应用程序”，安装进度与结果在系统窗口中显示。",["退出并安装","取消"])==0 else{return}
-                if let e=app.editor{
-                    e.window.makeFirstResponder(e.grid);e.commit()
-                    if e.dirty && !e.save(){return}
-                }
+                guard app.closeAll(true) else{return}
                 let dest=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+"-"+asset.name)
                 try FileManager.default.moveItem(at:tmp,to:dest)
                 panel.stage("正在打开 macOS 安装器","请在安装器中确认并查看进度。")
