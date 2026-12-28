@@ -16,6 +16,7 @@ extension Editor{
             guard let event=NSEvent.mouseEvent(with:type,location:grid.convert(point,to:nil),modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1) else{throw Failure("mouse event")}
             return event
         }
+        undo.removeAllActions()
         let frame=grid.box(grid.area),drop=grid.box(Span(2,3,2,3))
         let end=NSPoint(x:drop.midX,y:drop.midY)
         grid.mouseDown(with:try mouse(.leftMouseDown,NSPoint(x:frame.minX+2,y:frame.midY)))

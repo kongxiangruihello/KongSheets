@@ -89,8 +89,19 @@ extension Editor{
         let key=grid.key
         modify{s in var v=s.cells[key] ?? Cell();v.note=value.isEmpty ? nil:value;s.set(key,v)}
     }
+    func fitBoth(){
+        var l=sheet.geometry
+        measure(false,grid.cols,&l)
+        measure(true,grid.rows,&l)
+        modify{$0.geometry=l}
+    }
     func fit(_ rows:Bool,_ range:ClosedRange<Int>){
-        var l=sheet.geometry,sizes=[Int:Int]()
+        var l=sheet.geometry
+        measure(rows,range,&l)
+        modify{$0.geometry=l}
+    }
+    private func measure(_ rows:Bool,_ range:ClosedRange<Int>,_ l:inout Layout){
+        var sizes=[Int:Int]()
         for (key,cell) in sheet.cells{
             guard let (r,c)=pos(key),range.contains(rows ? r:c),!l.merges.contains(where:{$0.contains(r,c)}) else{continue}
             let size=CGFloat(cell.size ?? 12)
@@ -98,13 +109,13 @@ extension Editor{
             let text=cell.formatted(calc.display(key))
             let width=rows && cell.multiline(text) ? CGFloat((l.widths[c] ?? 120)-10):100000
             let p=NSMutableParagraphStyle();p.lineBreakMode = .byCharWrapping
+            if rows{p.firstLineHeadIndent=CGFloat(cell.indent ?? 0)*size}
             let rich=cell.attributed(text,font,.labelColor,p)
             let box=rich.boundingRect(with:NSSize(width:max(1,width),height:10000),options:[.usesLineFragmentOrigin,.usesFontLeading])
             let i=rows ? r:c,n=rows ? min(400,Int(ceil(box.height))+10):min(700,Int(ceil(box.width+CGFloat(cell.indent ?? 0)*size))+20)
             sizes[i]=max(sizes[i] ?? (rows ? 24:38),n)
         }
         for i in range{if rows{l.heights[i]=sizes[i]}else{l.widths[i]=sizes[i]}}
-        modify{$0.geometry=l}
     }
     func sheetCommand(_ i:Int){
         window.makeFirstResponder(grid);commit()

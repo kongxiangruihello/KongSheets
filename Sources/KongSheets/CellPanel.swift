@@ -70,9 +70,12 @@ extension Editor{
         guard dialog("单元格格式 · "+grid.area.ref,"只应用修改过的项目。自定义代码优先于数字预设。",views,"应用")==0 else{return}
         let custom=code.stringValue
         guard custom.utf16.count<=255 else{_=alert("格式代码过长");return}
+        let controls=[face,size,ink,fill,horizontal,vertical,wrap,indent,line,underline,bold,italic,strike,numberStyle]
+        let selected=Dictionary(uniqueKeysWithValues:controls.map{(ObjectIdentifier($0),$0.indexOfSelectedItem)})
+        if custom.isEmpty && !selected.values.contains(where:{$0>0}){return}
         style{v in
             func choice(_ p:NSPopUpButton,_ use:(Int)->Void){
-                let i=p.indexOfSelectedItem
+                let i=selected[ObjectIdentifier(p)] ?? 0
                 if i>0{use(i-1)}
             }
             choice(face){v.face=faces[$0]}

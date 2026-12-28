@@ -72,7 +72,8 @@ extension Editor {
         let freeze=menu("冻结",["冻结首行","冻结首列","冻结首行与首列","取消冻结"]){e,i in
             e.modify{s in s.geometry.fixedRows=(i==0 || i==2) ? 1:0;s.geometry.fixedCols=(i==1 || i==2) ? 1:0}
         }
-        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽"]){e,i in
+        let structure=menu("行列",["上方插入行","删除当前行","左侧插入列","删除当前列","恢复当前行高","恢复当前列宽","自动调整所选行高","自动调整所选列宽","同时调整行高与列宽"]){e,i in
+            if i==8{e.fitBoth();return}
             if i>=6{e.fit(i==6,i==6 ? e.grid.rows:e.grid.cols)}
             else if i<4{e.shift(i<2,i%2==0 ? 1:-1)}
             else{e.modify{s in if i==4{s.geometry.heights[e.grid.r]=nil}else{s.geometry.widths[e.grid.c]=nil}}}

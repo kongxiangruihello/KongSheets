@@ -15,12 +15,16 @@ extension Book{
         var result=self
         if !copy{
             for r in area.top...area.bottom{for c in area.left...area.right{
-                result.sheets[index].set(address(r,c),Cell())
+                var empty=Cell();empty.unlocked=old.cells[address(r,c)]?.unlocked
+                result.sheets[index].set(address(r,c),empty)
             }}
         }
         for r in area.top...area.bottom{for c in area.left...area.right{
             let cell=old.cells[address(r,c)] ?? Cell()
-            result.sheets[index].set(address(r+dy,c+dx),copy ? try cell.translated(dy,dx):cell)
+            let destination=address(r+dy,c+dx)
+            var placed=copy ? try cell.translated(dy,dx):cell
+            placed.unlocked=old.cells[destination]?.unlocked
+            result.sheets[index].set(destination,placed)
         }}
         if !copy{
             for (i,sheet) in result.sheets.enumerated(){

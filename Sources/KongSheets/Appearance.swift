@@ -45,7 +45,7 @@ extension Cell{
 
 extension Editor{
     func layoutMenu()->Choices{
-        let choices=Choices("排版",["边框样式与颜色…","数字、货币与日期…","局部文字格式…","插入图片…","编辑链接…","打开链接…","冻结至当前单元格","取消冻结","隐藏所选行","隐藏所选列","显示全部行列","隐藏当前工作表","显示工作表…","兼容性检查…"]){[weak self] i in
+        let choices=Choices("排版",["边框样式与颜色…","数字、货币与日期…","局部文字格式…","插入图片…","编辑链接…","打开链接…","冻结至当前单元格","取消冻结","隐藏所选行","隐藏所选列","显示全部行列","隐藏当前工作表","显示工作表…","兼容性检查…","显示或隐藏分页线","设置单元格格式…"]){[weak self] i in
             guard let e=self else{return};e.window.makeFirstResponder(e.grid);e.commit();e.layoutAction(i)
         }
         choices.contentTintColor=green;return choices
@@ -107,6 +107,8 @@ extension Editor{
             let select=popup(ids.map{book.sheets[$0].name})
             guard dialog("显示工作表","请选择要恢复的工作表。",[select],"显示")==0 else{return}
             var b=book;let j=ids[select.indexOfSelectedItem];b.sheets[j].visibility=nil;change(b,j);grid.select(0,0)
+        case 14:togglePages()
+        case 15:formatPanel()
         default:_=alert("兼容性检查",compatibilityText)
         }
     }

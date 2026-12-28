@@ -63,12 +63,12 @@ enum Updater {
         guard !panel.bar.isIndeterminate,panel.bar.doubleValue==25,panel.detail.stringValue.contains("25%") else{throw Issue.invalid}
         panel.stage("正在校验安装包","SHA-256")
         guard panel.bar.isIndeterminate else{throw Issue.invalid}
-        let name="KongSheets-1.1.0.pkg"
-        let url=URL(string:"https://github.com/kongxiangruihello/KongSheets/releases/download/v1.1.0/"+name)!
+        let name="KongSheets-1.2.0.pkg"
+        let url=URL(string:"https://github.com/kongxiangruihello/KongSheets/releases/download/v1.2.0/"+name)!
         let pkg=Release.Asset(name:name,digest:"sha256:test",browser_download_url:url,size:1024)
-        let release=Release(tag_name:"v1.1.0",assets:[pkg])
-        _=try release.installer("1.1.0")
-        guard (try? release.installer("1.0.1"))==nil else{throw Issue.invalid}
+        let release=Release(tag_name:"v1.2.0",assets:[pkg])
+        _=try release.installer("1.2.0")
+        guard (try? release.installer("1.1.0"))==nil else{throw Issue.invalid}
     }
     private static var currentWindow:ProgressWindow?
     private static var job:Task<Void,Never>?
@@ -82,20 +82,20 @@ enum Updater {
             defer{panel.window.orderOut(nil);currentWindow=nil;job=nil}
             var confirmed=false
             do{
-                let suffix=rollback ? "tags/v1.0.1":"latest"
+                let suffix=rollback ? "tags/v1.1.0":"latest"
                 let endpoint=URL(string:"https://api.github.com/repos/kongxiangruihello/KongSheets/releases/"+suffix)!
                 let (data,response)=try await URLSession.shared.data(from:endpoint)
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode==200 else{throw Issue.invalid}
                 let release=try JSONDecoder().decode(Release.self,from:data)
-                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+                let current=Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
                 let v=String(release.tag_name.dropFirst())
                 let visible=panel.window.isVisible
                 panel.window.orderOut(nil)
-                guard rollback ? (v=="1.0.1" && current=="1.1.0"):(v.compare(current,options:.numeric) == .orderedDescending) else{if visible{_=alert("已是最新版本",current)};return}
+                guard rollback ? (v=="1.1.0" && current=="1.2.0"):(v.compare(current,options:.numeric) == .orderedDescending) else{if visible{_=alert("已是最新版本",current)};return}
                 let asset=try release.installer(v)
-                let title=rollback ? "回退至 KongSheets 1.0.1？":"发现 KongSheets "+v
-                let detail=rollback ? "旧版不支持本版新增函数及工作表保护。请先备份所有工作簿。校验后将打开旧版安装包。":"下载并校验后，可退出旧版并在 macOS 安装器中查看安装进度。"
+                let title=rollback ? "回退至 KongSheets 1.1.0？":"发现 KongSheets "+v
+                let detail=rollback ? "旧版不支持选区拖动和分页线视图。请先备份所有工作簿。校验后将打开旧版安装包。":"下载并校验后，可退出旧版并在 macOS 安装器中查看安装进度。"
                 guard alert(title,detail,[rollback ? "下载旧版":"下载更新","稍后"])==0 else{return}
                 confirmed=true;panel.show()
                 panel.stage("正在下载 KongSheets "+v,"等待服务器响应…")
