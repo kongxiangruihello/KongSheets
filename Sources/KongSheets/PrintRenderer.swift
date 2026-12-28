@@ -10,7 +10,7 @@ struct PrintResult{
 }
 enum PrintRenderer{
     private struct Batch{
-        let index:Int,plan:PagePlan,charts:[Plot],pictures:[Picture]
+        let index:Int,plan:PagePlan,charts:[Plot],pictures:[SheetPicture]
     }
     static func make(_ book:Book,_ indices:[Int],charts:Bool=true)throws->PrintResult{
         var items=[Batch](),total=0,smallest=1.0

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Picture:Codable,Equatable{
+public struct SheetPicture:Codable,Equatable{
     public var data:Data,x:Int,y:Int,width:Int,height:Int
     public init(_ data:Data,_ x:Int,_ y:Int,_ width:Int,_ height:Int){
         self.data=data;self.x=x;self.y=y;self.width=width;self.height=height
@@ -44,7 +44,7 @@ extension ExcelCharts{
             let offset=Int(children(n,axis+"Off").first?.stringValue ?? "") ?? 0
             return (0..<stop).reduce(0){$0+(isX ? (l.widths[$1] ?? 120):(l.heights[$1] ?? 28))}+offset/9525
         }
-        var found=[Picture]()
+        var found=[SheetPicture]()
         for anchor in body.rootElement()?.children ?? [] where anchor.kind == .element{
             guard let pic=children(anchor,"pic").first else{
                 if children(anchor,"graphicFrame").isEmpty{warnings.insert("形状或文本框")}
@@ -60,7 +60,7 @@ extension ExcelCharts{
             let y=from==nil ? unit(origin,"y"):coordinate(from,"row")
             let w=to==nil ? unit(ext,"cx"):coordinate(to,"col")-x
             let h=to==nil ? unit(ext,"cy"):coordinate(to,"row")-y
-            let picture=Picture(bytes,max(0,min(x,200000))+52,max(0,min(y,40000000))+28,max(1,min(10000,w)),max(1,min(10000,h)))
+            let picture=SheetPicture(bytes,max(0,min(x,200000))+52,max(0,min(y,40000000))+28,max(1,min(10000,w)),max(1,min(10000,h)))
             guard picture.ext != nil else{warnings.insert("PNG、JPEG 以外的图片");continue}
             found.append(picture)
         }

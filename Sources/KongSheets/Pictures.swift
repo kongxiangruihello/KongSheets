@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 final class PictureView:NSView{
     weak var editor:Editor?
     var index=0,initial=NSRect.zero,origin=NSPoint.zero,resizing=false
-    var picture:Picture?,image:NSImage?
+    var picture:SheetPicture?,image:NSImage?
     override var isFlipped:Bool{true}
     override var acceptsFirstResponder:Bool{true}
     override func becomeFirstResponder()->Bool{needsDisplay=true;return true}
@@ -56,7 +56,7 @@ extension Editor{
             let data=try Data(contentsOf:url)
             guard data.count<=12*1024*1024,(sheet.pictures?.count ?? 0)<100,let image=NSImage(data:data),image.size.width>0,image.size.height>0 else{throw Failure("请使用 12 MB 以内的 PNG 或 JPEG，每表最多 100 张。")}
             let b=grid.box(grid.area),factor=min(1,420/image.size.width,350/image.size.height)
-            let p=Picture(data,Int(b.minX),Int(b.minY),max(1,Int(image.size.width*factor)),max(1,Int(image.size.height*factor)))
+            let p=SheetPicture(data,Int(b.minX),Int(b.minY),max(1,Int(image.size.width*factor)),max(1,Int(image.size.height*factor)))
             modify{$0.pictures=($0.pictures ?? [])+[p]}
             window.makeFirstResponder(pictureViews.last)
         }catch{_=alert("无法插入图片",error.localizedDescription)}
