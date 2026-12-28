@@ -53,9 +53,18 @@ extension Book {
         var b=Book()
         let limit=Failure("文件超出编辑限制")
         var budget=64*1024*1024
+        var warnings=Set<String>()
+        for entry in zip{
+            let path=entry.path
+            if path.hasPrefix("xl/pivot"){warnings.insert("Excel 原生透视缓存")}
+            if path.hasPrefix("xl/tables/"){warnings.insert("结构化表格")}
+            if path.hasPrefix("xl/externalLinks/"){warnings.insert("外部数据连接")}
+            if path.hasPrefix("xl/threadedComments/"){warnings.insert("讨论串批注")}
+            if path.hasSuffix("vbaProject.bin"){warnings.insert("宏")}
+        }
         func part(_ path:String)throws->Data {
             guard let e=zip[path],e.uncompressedSize<=UInt64(budget) else{throw Failure("工作簿部件缺失或过大 \(path)")}
-            var data=Data()
+            var data=Data();data.reserveCapacity(Int(e.uncompressedSize))
             _=try zip.extract(e){chunk in
                 budget-=chunk.count;guard budget>=0 else{throw limit};data.append(chunk)
             }
@@ -74,10 +83,13 @@ extension Book {
             let runs=kids(n,"r").flatMap{kids($0,"t")}
             return (kids(n,"t")+runs).compactMap{$0.stringValue}.joined()
         }
-        var shared=[String]()
+        var shared=[String](),rich=[Int:[TextRun]]()
         if zip["xl/sharedStrings.xml"] != nil{
             let strings=try doc("xl/sharedStrings.xml")
-            shared=kids(strings.rootElement()!,"si").map(txt)
+            for n in kids(strings.rootElement()!,"si"){
+                if let runs=TextRun.read(n){rich[shared.count]=runs}
+                shared.append(txt(n))
+            }
         }
         let relations=try doc("xl/_rels/workbook.xml.rels")
         let links=kids(relations.rootElement()!,"Relationship")
@@ -104,6 +116,8 @@ extension Book {
             }
         }
         let printNames=kids(wb.rootElement()!,"definedNames").flatMap{kids($0,"definedName")}
+        if printNames.contains(where:{!attribute($0,"name").hasPrefix("_xlnm.Print_")}){warnings.insert("自定义名称或筛选定义")}
+        if zip["xl/kongsheets.xml"]==nil{warnings.insert("外部工作簿的主题色、复杂格式、图形效果和高级公式可能简化")}
         b.sheets=[]
         for node in kids(wb.rootElement()!,"sheets").flatMap({kids($0,"sheet")}) {
             let id=attr(node,"r:id")
@@ -112,35 +126,40 @@ extension Book {
             let path=target.hasPrefix("/") ? String(target.dropFirst()):"xl/"+target
             var bytes=try part(path)
             var s=Sheet(attr(node,"name"))
-            var heights=[Int:Int]()
-            if bytes.count>524288,let start=bytes.range(of:Data("<sheetData>".utf8)),
+            var heights=[Int:Int](),hidden=Set<Int>()
+            if bytes.count>524288,rich.isEmpty,bytes.range(of:Data("<r>".utf8))==nil,bytes.range(of:Data("<r ".utf8))==nil,let start=bytes.range(of:Data("<sheetData>".utf8)),
                let end=bytes.range(of:Data("</sheetData>".utf8)),start.upperBound<=end.lowerBound,
                bytes.range(of:Data("<!".utf8))==nil{
                 let reader=LargeSheet(s.name,formats,shared)
                 try reader.parse(bytes)
-                s=reader.sheet;heights=reader.heights
+                s=reader.sheet;heights=reader.heights;hidden=reader.hidden
                 bytes=bytes[..<start.upperBound]+bytes[end.lowerBound...]
             }
             let root=try document(bytes)
+            if ["hidden","veryHidden"].contains(attr(node,"state")){s.visibility=attr(node,"state")}
+            for (key,title) in [("sheetProtection","工作表保护"),("autoFilter","自动筛选条件"),("oleObjects","嵌入对象"),("controls","表单控件"),("extLst","扩展功能")] where !kids(root.rootElement()!,key).isEmpty{warnings.insert(s.name+" · "+title)}
             s.printing=PrintLayout.load(root.rootElement()!,printNames,b.sheets.count)
             s.pivotSource=pivots[s.name]
             s.charts=charts[s.name]
             s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
+            if !hidden.isEmpty{s.geometry.hiddenRows=hidden}
             if !heights.isEmpty{s.geometry.heights=heights}
             let rows=kids(root.rootElement()!,"sheetData").flatMap{kids($0,"row")}
             for row in rows{for n in kids(row,"c"){
                 let k=attr(n,"r")
                 guard let (y,x)=pos(k),y<100000,x<256 else{throw limit}
+                var runs:[TextRun]?
                 var v=kids(n,"v").first?.stringValue ?? ""
                 if let f=kids(n,"f").first {
                     guard let expr=f.stringValue,!expr.isEmpty else{throw Failure("暂不支持共享公式，请在 Excel 中转换后再打开。")}
                     v="="+lookupXML(expr,writing:false)
                 }else if attr(n,"t")=="s" {
-                    guard let i=Int(v),shared.indices.contains(i) else{throw Failure("共享字符串索引错误")};v=shared[i]
-                }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined()}
+                    guard let i=Int(v),shared.indices.contains(i) else{throw Failure("共享字符串索引错误")};v=shared[i];runs=rich[i]
+                }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined();runs=TextRun.read(kids(n,"is").first)}
                 let style=Int(attr(n,"s")) ?? 0
-                s.set(k,formats.indices.contains(style) ? formats[style].cell(v):Cell(v))
+                var cell=formats.indices.contains(style) ? formats[style].cell(v):Cell(v)
+                cell.runs=runs;s.set(k,cell)
             }}
             let rgb=attribute(kids(kids(root.rootElement()!,"sheetPr").first ?? root.rootElement()!,"tabColor").first,"rgb")
             if [6,8].contains(rgb.count),rgb.allSatisfy({$0.isHexDigit}){s.tabColor=String(rgb.suffix(6))}
@@ -156,15 +175,19 @@ extension Book {
                 }
             }
             if s.charts==nil{s.charts=ExcelCharts(doc:doc).load(path,root.rootElement()!,s)}
+            try resolver.media(path,root.rootElement()!,&s,part,&warnings)
             b.sheets.append(s)
         }
-        guard !b.sheets.isEmpty else{throw Failure("未找到工作表")}
+        b.compatibility=warnings.isEmpty ? nil:warnings.sorted()
+        guard b.sheets.contains(where:{$0.visibility==nil}) else{throw Failure("未找到工作表")}
         return b
     }
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.tabColor==$1.tabColor && $0.pivotSource==$1.pivotSource && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({
+            guard $0.visibility==$1.visibility,$0.pictures==$1.pictures,$0.name==$1.name else{return false}
+            return  $0.tabColor==$1.tabColor && $0.pivotSource==$1.pivotSource && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -176,8 +199,10 @@ extension Book {
     private func pack()throws->Data {
         let z=try Archive(accessMode:.create)
         func add(_ path:String,_ body:String)throws {
-            let d=Data(body.utf8)
-            try z.addEntry(with:path,type:.file,uncompressedSize:Int64(d.count),compressionMethod:.deflate){p,n in d.subdata(in:Int(p)..<min(d.count,Int(p)+n))}
+            try binary(path,Data(body.utf8))
+        }
+        func binary(_ path:String,_ d:Data)throws{
+            try z.addEntry(with:path,type:.file,uncompressedSize:Int64(d.count),compressionMethod:path.hasPrefix("xl/media/") ? .none:.deflate){p,n in d.subdata(in:Int(p)..<min(d.count,Int(p)+n))}
         }
         try add("_rels/.rels","<Relationships xmlns='\(pkg)'><Relationship Id='rId1' Type='\(rel)/officeDocument' Target='xl/workbook.xml'/></Relationships>")
         var types="<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'><Default Extension='rels' ContentType='application/vnd.openxmlformats-package.relationships+xml'/><Default Extension='xml' ContentType='application/xml'/><Override PartName='/xl/workbook.xml' ContentType='\(mime).sheet.main+xml'/><Override PartName='/xl/styles.xml' ContentType='\(mime).styles+xml'/>"
@@ -190,7 +215,8 @@ extension Book {
             if let p=s.printing{try p.validate();names+=p.names(s.name,i)}
             let path="worksheets/sheet\(i+1).xml"
             types+="<Override PartName='/xl/\(path)' ContentType='\(mime).worksheet+xml'/>"
-            wb+="<sheet name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
+            let state=s.visibility.map{" state='\($0)'"} ?? ""
+            wb+="<sheet\(state) name=\"\(xml(s.name))\" sheetId='\(i+1)' r:id='rId\(i+1)'/>"
             links+="<Relationship Id='rId\(i+1)' Type='\(rel)/worksheet' Target='\(path)'/>"
             var body="<worksheet xmlns='\(ns)'>\(s.properties)\(s.geometry.headings)<sheetData>"
             var groups=[Int:[(Int,String)]]()
@@ -198,13 +224,15 @@ extension Book {
                 guard let (r,c)=pos(k) else{throw Failure("无效的单元格地址")}
                 groups[r,default:[]].append((c,k))
             }
-            for r in Set(groups.keys).union(s.geometry.heights.keys).sorted(){
+            for r in Set(groups.keys).union(s.geometry.heights.keys).union(s.geometry.hiddenRows).sorted(){
                 let h=s.geometry.heights[r].map{" ht='\(Double($0)*0.75)' customHeight='1'"} ?? ""
-                body+="<row\(h) r='\(r+1)'>"
+                let hidden=s.geometry.hiddenRows.contains(r) ? " hidden='1'":""
+                body+="<row\(hidden)\(h) r='\(r+1)'>"
                 for (_,k) in (groups[r] ?? []).sorted(by:{$0.0<$1.0}){
                     let cell=s.cells[k]!,v=cell.raw
                     body+="<c r='\(k)' s='\(table.index(cell))'"
-                    if v.first=="="{body+="><f>\(xml(lookupXML(String(v.dropFirst()),writing:true)))</f></c>"}
+                    if let runs=cell.runs,runs.map({$0.text}).joined()==v{body+=" t='inlineStr'><is>"+runs.map{$0.xmlText}.joined()+"</is></c>"}
+                    else if v.first=="="{body+="><f>\(xml(lookupXML(String(v.dropFirst()),writing:true)))</f></c>"}
                     else if Double(v)?.isFinite==true,v.count<=15,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
@@ -218,9 +246,9 @@ extension Book {
                 let data=try JSONEncoder().encode(plots).base64EncodedString()
                 metadata+="<plots sheet=\"\(xml(s.name))\">\(data)</plots>"
             }
-            var drawing=try saveDrawings(i,&types,add)
+            var drawing=try saveDrawings(i,&types,binary,add)
             drawing += try s.writeNotes(i+1,&types,drawing,add)
-            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.printing?.pageXML ?? "")\(drawing)</worksheet>")
+            try add("xl/"+path,body+"</sheetData>\(s.geometry.trailing)\(DataRule.encode(s.orderedRules))\(s.hyperlinkXML)\(s.printing?.pageXML ?? "")\(drawing)</worksheet>")
         }
         try add("xl/kongsheets.xml",metadata+"</KongSheets>")
         try add("[Content_Types].xml",types+"</Types>")

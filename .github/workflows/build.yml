@@ -20,10 +20,10 @@ jobs:
           "$RUNNER_TEMP/check-office/bin/python" scripts/check-exports.py
           .build/debug/KongSheets --smoke-test
       - run: bash scripts/package.sh
-        if: contains(github.event.head_commit.message, '[release 0.8.0]')
+        if: contains(github.event.head_commit.message, '[release 0.9.0]')
         timeout-minutes: 12
       - name: Publish and validate GitHub release
-        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.8.0]')
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release 0.9.0]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/release.sh

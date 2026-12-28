@@ -3,6 +3,7 @@ import Foundation
 // Stream the rows so a large worksheet does not need a DOM node per cell.
 final class LargeSheet:NSObject,XMLParserDelegate{
     let formats:[Format],shared:[String]
+    var hidden=Set<Int>()
     var sheet:Sheet,heights=[Int:Int]()
     private var failure:Failure?
     private var path=[String]()
@@ -20,6 +21,7 @@ final class LargeSheet:NSObject,XMLParserDelegate{
     func parser(_ parser:XMLParser,didStartElement tag:String,namespaceURI:String?,qualifiedName:String?,attributes a:[String:String]){
         path.append(tag)
         guard path.count>=3,path[1]=="sheetData",path[2]=="row" else{return}
+        if path.count==3,["1","true"].contains(a["hidden"] ?? ""),let i=Int(a["r"] ?? ""),(1...100000).contains(i){hidden.insert(i-1)}
         if path.count==3,let i=Int(a["r"] ?? ""),(1...100000).contains(i),let h=Double(a["ht"] ?? ""),h.isFinite{
             heights[i-1]=Int(max(20,min(400,h/0.75)).rounded())
         }

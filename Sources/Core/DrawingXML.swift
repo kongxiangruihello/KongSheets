@@ -64,8 +64,9 @@ extension Plot {
     }
 }
 extension Book{
-    func saveDrawings(_ i:Int,_ types:inout String,_ add:(String,String)throws->Void)throws->String{
-        guard let plots=sheets[i].charts,!plots.isEmpty else{return ""}
+    func saveDrawings(_ i:Int,_ types:inout String,_ binary:(String,Data)throws->Void,_ add:(String,String)throws->Void)throws->String{
+        let plots=sheets[i].charts ?? [],pics=sheets[i].pictures ?? []
+        guard !plots.isEmpty || !pics.isEmpty else{return ""}
         let id=i+1,drawing="drawing\(id).xml"
         let calc=Calculator(self,i)
         types+="<Override PartName='/xl/drawings/\(drawing)' ContentType='application/vnd.openxmlformats-officedocument.drawing+xml'/>"
@@ -83,6 +84,18 @@ extension Book{
             <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="\(chartNS)"><c:chart r:id="\(rid)"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor>
             """
         }
+        for (j,pic) in pics.enumerated(){
+            guard let ext=pic.ext,j<100 else{throw Failure("仅支持 PNG 与 JPEG，每表最多 100 张图片。")}
+            let name="photo\(id)_\(j)."+ext,rid="pic\(j)"
+            try binary("xl/media/"+name,pic.data)
+            types+="<Override PartName='/xl/media/\(name)' ContentType='image/\(ext)'/>"
+            rels+="<Relationship Id='\(rid)' Type='\(officeRel)/image' Target='../media/\(name)'/>"
+            body+="""
+            <xdr:absoluteAnchor><xdr:pos x="\(max(0,pic.x-52)*9525)" y="\(max(0,pic.y-28)*9525)"/><xdr:ext cx="\(pic.width*9525)" cy="\(pic.height*9525)"/>
+            <xdr:pic><xdr:nvPicPr><xdr:cNvPr id="\(j+plots.count+2)" name="Image \(j+1)"/><xdr:cNvPicPr/></xdr:nvPicPr>
+            <xdr:blipFill><a:blip r:embed="\(rid)"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:absoluteAnchor>
+            """
+        }
         try add("xl/drawings/"+drawing,body+"</xdr:wsDr>")
         try add("xl/drawings/_rels/"+drawing+".rels",rels+"</Relationships>")
         return "<drawing xmlns:r='\(officeRel)' r:id='drawing'/>"
@@ -97,8 +110,14 @@ extension Sheet{
     }
     func writeNotes(_ id:Int,_ types:inout String,_ drawing:String,_ add:(String,String)throws->Void)throws->String{
         let keys=cells.keys.filter{cells[$0]?.note != nil}.sorted()
-        guard !keys.isEmpty || !drawing.isEmpty else{return ""}
+        let links=cells.keys.filter{cells[$0]?.link != nil}.sorted()
+        guard !keys.isEmpty || !drawing.isEmpty || !links.isEmpty else{return ""}
         var rels="<Relationships xmlns='\(relNS)'>"
+        for key in links{
+            if let link=cells[key]?.link,!link.hasPrefix("#"){
+                rels+="<Relationship Id='link\(key)' Type='\(officeRel)/hyperlink' Target=\"\(xml(link))\" TargetMode='External'/>"
+            }
+        }
         if !drawing.isEmpty{rels+="<Relationship Id='drawing' Type='\(officeRel)/drawing' Target='../drawings/drawing\(id).xml'/>"}
         if !keys.isEmpty{
             let notes="comments\(id).xml",vml="drawings/comments\(id).vml"

@@ -11,9 +11,15 @@ public struct Span: Codable,Equatable {
 public struct Layout:Codable,Equatable {
     public var widths=[Int:Int](),heights=[Int:Int]()
     public var merges=[Span]()
+    var concealedRows:Set<Int>?,concealedCols:Set<Int>?,rowCount:Int?,colCount:Int?
     public var freezeRow=false,freezeCol=false
     public init(){}
     mutating func shift(_ rows:Bool,_ i:Int,_ d:Int)throws {
+        let moved=Set((rows ? hiddenRows:hiddenCols).compactMap{v -> Int? in
+            if v==i && d<0{return nil};return v>=i ? v+d:v
+        })
+        guard (moved.max() ?? 0)<(rows ? 100000:256) else{throw Failure("隐藏范围超出工作表")}
+        if rows{hiddenRows=moved;if i<fixedRows{fixedRows+=d}}else{hiddenCols=moved;if i<fixedCols{fixedCols+=d}}
         var sizes=[Int:Int]()
         for (key,size) in (rows ? heights:widths) where !(key==i && d<0){
             let n=key>=i ? key+d:key
@@ -35,10 +41,14 @@ public struct Layout:Codable,Equatable {
 extension Cell {
     public func formatted(_ text:String)->String {
         guard let n=Double(text),n.isFinite else{return text}
+        if let v=customDisplay(n){return v}
         switch kind {
+        case 1:return String(format:"%.0f",n)
+        case 3,4:var c=Cell();c.formatCode=kind==3 ? "#,##0":"#,##0.00";return c.customDisplay(n) ?? text
+        case 9:return String(format:"%.0f%%",n*100)
         case 2:return String(format:"%.2f",n)
         case 10:return String(format:"%.2f%%",n*100)
-        case 14:
+        case 14,15,16,17,22:
             guard n>=1,n<2958466 else{return text}
             if Int(n)==60{return "1900-02-29"}
             let f=DateFormatter();f.locale=Locale(identifier:"en_US_POSIX");f.timeZone=TimeZone(secondsFromGMT:0);f.dateFormat="yyyy-MM-dd"

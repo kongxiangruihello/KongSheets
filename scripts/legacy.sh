@@ -1,7 +1,7 @@
 set -euo pipefail
 base="$RUNNER_TEMP/legacy"
 mkdir -p "$base/Sources/KongSheets" "$base/Tests/CoreTests"
-git archive v0.7.0 Package.swift Sources/Core Tests/CoreTests | tar -x -C "$base"
+git archive v0.8.0 Package.swift Sources/Core Tests/CoreTests | tar -x -C "$base"
 cat > "$base/Sources/KongSheets/main.swift" <<'SWIFT'
 import Core
 import Foundation

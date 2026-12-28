@@ -1,15 +1,18 @@
 import Foundation
 
 struct Format:Hashable {
+    var formatCode:String?,edges:[String:Edge]?
     var bits:Int
     var alignment:String?,wrap:Bool?
     var face:String?,size:Int?,ink:String?,fill:String?,border:Bool?,kind:Int?
     init(_ c:Cell=Cell()){
+        formatCode=c.formatCode;edges=c.edges
         alignment=c.alignment;wrap=c.wrap
         bits=c.style & 3;face=c.face;size=c.size;ink=c.ink;fill=c.fill ?? (c.style&4==4 ? "D5F2E4":nil);border=c.border;kind=c.kind
     }
     func cell(_ text:String)->Cell{
         var c=Cell(text,bits+(fill=="D5F2E4" ? 4:0))
+        c.formatCode=formatCode;c.edges=edges
         c.alignment=alignment;c.wrap=wrap
         c.face=face;c.size=size;c.ink=ink;c.fill=fill=="D5F2E4" ? nil:fill;c.border=border;c.kind=kind
         return c
@@ -25,6 +28,7 @@ struct Styles {
     }
     func xmlText()->String{
         var fonts="",fills="<fill><patternFill patternType='none'/></fill><fill><patternFill patternType='gray125'/></fill>",xfs=""
+        var borders="",codes=[String:Int](),numbers=""
         var count=2
         for (i,f) in items.enumerated(){
             let bold=f.bits&1==1 ? "<b/>":"",italic=f.bits&2==2 ? "<i/>":""
@@ -35,11 +39,24 @@ struct Styles {
             if let hex=f.fill{fill=count;count+=1;fills+="<fill><patternFill patternType='solid'><fgColor rgb='FF\(hex)'/></patternFill></fill>"}
             let alignment=f.alignment ?? "general"
             let wrapped=f.wrap==true ? 1:0
-            xfs+="<xf numFmtId='\(f.kind ?? 0)' fontId='\(i)' fillId='\(fill)' borderId='\(f.border==true ? 1:0)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'/></xf>"
+            var fmt=f.kind ?? 0
+            if let code=f.formatCode{
+                if codes[code]==nil{
+                    let id=164+codes.count;codes[code]=id
+                    numbers+="<numFmt numFmtId='\(id)' formatCode=\"\(xml(code))\"/>"
+                }
+                fmt=codes[code]!
+            }
+            let sides=f.cell("").borderLines
+            borders+="<border>"
+            for side in ["left","right","top","bottom"]{
+                if let e=sides[side]{borders+="<\(side) style=\"\(xml(e.style))\"><color rgb=\"FF\(xml(e.color))\"/></\(side)>"}
+            }
+            borders+="</border>"
+            xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'/></xf>"
         }
-        let edge=["left","right","top","bottom"].map{"<\($0) style='thin'><color rgb='FF54756B'/></\($0)>"}.joined()
         return """
-        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="2"><border/><border>\(edge)</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="\(codes.count)">\(numbers)</numFmts><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="2"><border/><border>\(edge)</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
         """
     }
 }
@@ -52,9 +69,9 @@ func readStyles(_ root:XMLNode)->[Format]{
         let v=String(attribute(n,"rgb").suffix(6)).uppercased()
         return v.count==6 && v.allSatisfy{$0.isHexDigit} ? v:nil
     }
-    var dates=Set([14,15,16,17,22])
-    for num in list("numFmts","numFmt"){
-        if let i=Int(attribute(num,"numFmtId")),attribute(num,"formatCode").lowercased().contains("yy"){dates.insert(i)}
+    var custom=[Int:String]()
+    for n in list("numFmts","numFmt"){
+        if let i=Int(attribute(n,"numFmtId")){custom[i]=attribute(n,"formatCode")}
     }
     return list("cellXfs","xf").map{xf in
         func node(_ a:[XMLNode],_ k:String)->XMLNode?{
@@ -73,23 +90,34 @@ func readStyles(_ root:XMLNode)->[Format]{
         if let pt=Int(attribute(children(font,"sz").first,"val")),(6...96).contains(pt),pt != 12{f.size=pt}
         f.ink=rgb(children(font,"color").first)
         f.fill=rgb(children(children(node(fills,"fillId"),"patternFill").first,"fgColor").first)
-        if (node(borders,"borderId")?.children ?? []).contains(where:{!attribute($0,"style").isEmpty}){f.border=true}
+        let border=node(borders,"borderId")
+        var sides=[String:Edge]()
+        for side in ["left","right","top","bottom"]{
+            let line=children(border,side).first,style=attribute(line,"style")
+            if !style.isEmpty && style != "none"{sides[side]=Edge(style,rgb(children(line,"color").first) ?? "000000")}
+        }
+        if sides.count==4 && sides.values.allSatisfy({$0 == Edge.basic}){f.border=true}
+        else if !sides.isEmpty{f.edges=sides}
         let id=Int(attribute(xf,"numFmtId")) ?? 0
-        if dates.contains(id){f.kind=14}else if [9,10].contains(id){f.kind=10}else if [2,4].contains(id){f.kind=2}
+        if let code=custom[id]{f.formatCode=code}
+        else if (1...163).contains(id){f.kind=id}
         return f
     }
 }
 extension Layout {
     var headings:String {
         var out=""
-        if freezeCol || freezeRow{
-            let x=freezeCol ? 1:0,y=freezeRow ? 1:0
+        if fixedCols>0 || fixedRows>0{
+            let x=fixedCols,y=fixedRows
             let pane=x==0 ? "bottomLeft":y==0 ? "topRight":"bottomRight"
             out+="<sheetViews><sheetView workbookViewId='0'><pane xSplit='\(x)' ySplit='\(y)' topLeftCell='\(address(y,x))' activePane='\(pane)' state='frozen'/></sheetView></sheetViews>"
         }
-        if !widths.isEmpty{
+        if !widths.isEmpty || !hiddenCols.isEmpty{
             out+="<cols>"
-            for i in widths.keys.sorted(){out+="<col min='\(i+1)' max='\(i+1)' width='\(Double(widths[i]!)/7)' customWidth='1'/>"}
+            for i in Set(widths.keys).union(hiddenCols).sorted(){
+                let w=widths[i].map{" width='\(Double($0)/7)' customWidth='1'"} ?? ""
+                out+="<col min='\(i+1)' max='\(i+1)'\(w) hidden='\(hiddenCols.contains(i) ? 1:0)'/>"
+            }
             out+="</cols>"
         }
         return out
@@ -102,15 +130,26 @@ extension Layout {
         var l=Layout()
         let view=children(children(root,"sheetViews").first,"sheetView").first
         if let p=children(view,"pane").first,attribute(p,"state").hasPrefix("frozen"){
-            l.freezeRow=(Double(attribute(p,"ySplit")) ?? 0)>0;l.freezeCol=(Double(attribute(p,"xSplit")) ?? 0)>0
+            func split(_ key:String,_ limit:Int)->Int{
+                guard let n=Double(attribute(p,key)),n.isFinite,n>0 else{return 0}
+                return Int(min(n,Double(limit)))
+            }
+            l.fixedRows=split("ySplit",99999);l.fixedCols=split("xSplit",255)
         }
+        var hc=Set<Int>(),hr=Set<Int>()
         for item in children(children(root,"cols").first,"col"){
-            guard let a=Int(attribute(item,"min")),let b=Int(attribute(item,"max")),a>=1,a<=b,a<=256,let w=Double(attribute(item,"width")),w.isFinite else{continue}
-            for i in a...min(b,256){l.widths[i-1]=Int(max(38,min(700,w*7)).rounded())}
+            guard let a=Int(attribute(item,"min")),let b=Int(attribute(item,"max")),a>=1,a<=b,a<=256 else{continue}
+            for i in a...min(b,256){
+                if ["true","1"].contains(attribute(item,"hidden")){hc.insert(i-1)}
+                if let w=Double(attribute(item,"width")),w.isFinite{l.widths[i-1]=Int(max(38,min(700,w*7)).rounded())}
+            }
         }
         for row in children(children(root,"sheetData").first,"row"){
-            if let i=Int(attribute(row,"r")),(1...100000).contains(i),let h=Double(attribute(row,"ht")),h.isFinite{l.heights[i-1]=Int(max(20,min(400,h/0.75)).rounded())}
+            guard let i=Int(attribute(row,"r")),(1...100000).contains(i) else{continue}
+            if ["true","1"].contains(attribute(row,"hidden")){hr.insert(i-1)}
+            if let h=Double(attribute(row,"ht")),h.isFinite{l.heights[i-1]=Int(max(20,min(400,h/0.75)).rounded())}
         }
+        l.hiddenRows=hr;l.hiddenCols=hc
         for item in children(children(root,"mergeCells").first,"mergeCell"){
             let parts=attribute(item,"ref").split(separator:":")
             guard parts.count==2,let (r,c)=pos(String(parts[0])),let (y,x)=pos(String(parts[1])),max(r,y)<100000,max(c,x)<256 else{throw Failure("合并范围无效")}

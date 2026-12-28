@@ -1,6 +1,7 @@
 import Foundation
 public struct Cell: Codable, Equatable {
-    public var raw:String
+    public var raw:String{didSet{if raw != oldValue{runs=nil}}}
+    public var runs:[TextRun]?,link:String?,formatCode:String?,edges:[String:Edge]?
     public var note:String?
     public var style:Int
     public var alignment:String?,wrap:Bool?
@@ -12,13 +13,18 @@ public func col(_ n:Int)->String {
 }
 public func address(_ r:Int,_ c:Int)->String {col(c)+String(r+1)}
 public func pos(_ s:String)->(Int,Int)? {
-    let a=s.prefix(while:{$0.isASCII && $0.isUppercase})
-    guard !a.isEmpty,a.count<=3,let r=Int(s.dropFirst(a.count)),(1...1048576).contains(r) else{return nil}
-    let c=a.utf8.reduce(0){$0*26+Int($1)-64}
-    return c<=16384 ? (r-1,c-1):nil
+    var c=0,r=0,digits=false
+    for u in s.utf8{
+        if !digits,u>=65,u<=90{c=c*26+Int(u)-64;if c>16384{return nil}}
+        else if u>=48,u<=57{digits=true;r=r*10+Int(u)-48;if r>1048576{return nil}}
+        else{return nil}
+    }
+    return r>0 && c>0 ? (r-1,c-1):nil
 }
 public struct Sheet:Codable {
     public var name:String
+    public var pictures:[Picture]?
+    public var visibility:String?
     public var pivotSource:PivotSource?
     public var tabColor:String?
     public var layout:Layout?
@@ -62,6 +68,7 @@ public struct Sheet:Codable {
     }
 }
 public struct Book:Codable {
+    public var compatibility:[String]?
     public var sheets=[Sheet("工作表1")]
     public init(){}
 }
