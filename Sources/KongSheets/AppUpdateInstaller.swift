@@ -26,8 +26,15 @@ enum AppUpdateInstaller {
     }
     private static func run(_ tool: String, _ arguments: [String]) throws {
         let process = Process(), output = Pipe(); process.executableURL = URL(fileURLWithPath: tool); process.arguments = arguments; process.standardOutput = output; process.standardError = output
-        try process.run(); _ = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw UpdateInstallFailure("无法准备安装包，可重新下载或使用手动安装") }
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let timer=DispatchSource.makeTimerSource(queue:.global(qos:.utility))
+        timer.schedule(deadline:.now()+60)
+        timer.setEventHandler { if process.isRunning { process.terminate() } }
+        timer.resume()
+        defer { timer.cancel() }
+        _ = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw UpdateInstallFailure("无法挂载更新包或等待超时，请在访达中推出已打开的安装镜像后重试。") }
     }
     @MainActor static func launchHelper(_ job: UpdateInstallJob) async throws {
         let original = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/KongSheetsUpdater"), runner = job.work.appendingPathComponent("KongSheetsUpdater")
@@ -36,7 +43,7 @@ enum AppUpdateInstaller {
         let process = Process(); process.executableURL = runner; process.arguments = ["--job", job.file.path]
         let log = job.work.appendingPathComponent("helper.log"); _ = FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600]); let output = try FileHandle(forWritingTo: log)
         process.standardOutput = output; process.standardError = output; try process.run(); try? output.close()
-        for _ in 0..<40 {
+        for _ in 0..<120 {
             if job.signalled(job.readyFile) { return }
             if !process.isRunning { break }
             try await Task.sleep(nanoseconds: 125_000_000)

@@ -70,9 +70,13 @@ import KongSheetsUpdateKit
         generation = UUID(); job?.cancel(); job = nil
         phase = .cancelled; message = "已取消，可重新检查或下载。"
     }
+    func installStatus(_ text:String) {
+        guard phase == .installing else { return }
+        message=text
+    }
     func install(target: URL, expectedIdentifier: String, resultURL: URL, parentLaunchDate: Date?, handoff: @escaping @MainActor (UpdateInstallJob, @escaping (Error?) -> Void) throws -> Void) {
         guard canInstall, let file, let release else { return }
-        generation = UUID(); let token = generation; phase = .preparingInstall; message = "正在准备在线安装，工作簿将在退出前保存…"
+        generation = UUID(); let token = generation; phase = .preparingInstall; installationResult = nil; message = "正在检查安装位置、校验并展开更新包…"
         job = Task { [weak self] in
             do {
                 let worker = Task.detached(priority: .userInitiated) { try AppUpdateInstaller.prepare(file, release: release, target: target, expectedIdentifier: expectedIdentifier, resultURL: resultURL, parentLaunchDate: parentLaunchDate) }
@@ -81,7 +85,7 @@ import KongSheetsUpdateKit
                 self.phase = .installing; self.message = "正在保存工作簿并交给安装组件，请稍候…"
                 try handoff(prepared) { [weak self] error in
                     guard let self, self.generation == token, let error else { return }
-                    self.phase = .ready; self.message = error.localizedDescription
+                    self.phase = .failed; self.message = error.localizedDescription
                 }
             } catch { self?.complete(error, token: token) }
         }

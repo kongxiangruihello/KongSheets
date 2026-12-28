@@ -42,6 +42,7 @@ import KongSheetsUpdateKit
                 if let date = job.parentLaunchDate, let current = parent.launchDate, abs(date.timeIntervalSince(current)) > 1 { break }
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
+            guard !job.signalled(job.work.appendingPathComponent("abort")) else { throw UpdateInstallFailure("已取消安装，保留原版本。") }
             guard !runningTarget() else { throw UpdateInstallFailure("原程序仍在运行，已停止安装，请退出后重试") }
             let report: @MainActor @Sendable (Int, String) -> Void = { [weak self] step, text in self?.bar.doubleValue = Double(step); self?.status.stringValue = text }
             let job = self.job

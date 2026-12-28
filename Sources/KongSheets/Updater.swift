@@ -6,7 +6,7 @@ enum Updater{
         let base="https://github.com/kongxiangruihello/KongSheets/releases"
         let digest=String(repeating:"0",count:64)
         let json="""
-        {"tag_name":"v1.4.1","draft":false,"prerelease":false,"html_url":"\(base)/tag/v1.4.1","assets":[{"state":"uploaded","name":"KongSheets-1.4.1.dmg","size":1024,"digest":"sha256:\(digest)","browser_download_url":"\(base)/download/v1.4.1/KongSheets-1.4.1.dmg"}]}
+        {"tag_name":"v1.4.2","draft":false,"prerelease":false,"html_url":"\(base)/tag/v1.4.2","assets":[{"state":"uploaded","name":"KongSheets-1.4.2.dmg","size":1024,"digest":"sha256:\(digest)","browser_download_url":"\(base)/download/v1.4.2/KongSheets-1.4.2.dmg"}]}
         """
         let release=try AppUpdateRelease.decode(Data(json.utf8))
         guard progress.fraction==0.25,progress.label.contains("25%"),release.version>AppUpdateVersion("1.3.0")!,

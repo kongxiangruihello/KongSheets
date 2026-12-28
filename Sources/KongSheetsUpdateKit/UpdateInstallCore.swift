@@ -109,8 +109,15 @@ public enum UpdateInstallCore {
     public static func writableTarget(_ target: URL) throws {
         let fm = FileManager.default, parent = target.deletingLastPathComponent()
         guard target.pathExtension == "app", target.standardizedFileURL.path == target.standardizedFileURL.resolvingSymlinksInPath().path,
-              (try target.resourceValues(forKeys: [.volumeIsReadOnlyKey])).volumeIsReadOnly != true,
-              fm.isWritableFile(atPath: parent.path), fm.isWritableFile(atPath: target.path),
+              (try target.resourceValues(forKeys: [.volumeIsReadOnlyKey])).volumeIsReadOnly != true else {
+            throw UpdateInstallFailure("当前应用位于只读镜像或临时位置。请退出后把 KongSheets 拖入「应用程序」，再从那里打开。")
+        }
+        // Swapping sibling directory entries requires access to the parent. A PKG
+        // can leave the bundle itself owned by root; no file inside it is edited.
+        guard fm.isWritableFile(atPath: parent.path) else {
+            throw UpdateInstallFailure("没有权限在 "+parent.path+" 替换应用。请使用手动安装，或从个人可写的应用程序目录运行。")
+        }
+        guard
               (try parent.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey])).volumeSupportsSwapRenaming == true else { throw UpdateInstallFailure("当前应用所在位置不支持自动替换，请将应用放到可写位置，或使用手动安装") }
     }
     public static func install(_ job: UpdateInstallJob, progress: (Int, String) -> Void = { _,_ in }) throws -> UpdateInstalledTransaction {
