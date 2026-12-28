@@ -218,7 +218,25 @@ extension Book {
         var links="<Relationships xmlns='\(pkg)'><Relationship Id='style' Type='\(rel)/styles' Target='styles.xml'/>"
         var table=Styles(),metadata="<KongSheets>"
         var names=""
-        let numeric=try NSRegularExpression(pattern:"^-?(0|[1-9][0-9]*)([.][0-9]+)?$")
+        // Excel numeric cells accept plain decimal literals up to 15 bytes.
+        // Preserve identifiers such as 00123 and exponent-like text verbatim.
+        func numeric(_ text:String)->Bool{
+            let bytes=text.utf8
+            guard !bytes.isEmpty,bytes.count<=15 else{return false}
+            var digits=0,leadingZero=false,dot=false,first=true
+            for byte in bytes{
+                if first && byte==45{first=false;continue}
+                first=false
+                if byte==46 && !dot && digits>0{dot=true;digits=0;continue}
+                guard byte>=48,byte<=57 else{return false}
+                if !dot{
+                    if digits>0 && leadingZero{return false}
+                    leadingZero=byte==48
+                }
+                digits+=1
+            }
+            return digits>0
+        }
         for (i,s) in sheets.enumerated(){
             if let p=s.printing{try p.validate();names+=p.names(s.name,i)}
             let path="worksheets/sheet\(i+1).xml"
@@ -242,7 +260,7 @@ extension Book {
                     body+="<c r='\(k)' s='\(table.index(cell))'"
                     if let runs=cell.runs,runs.map({$0.text}).joined()==v{body+=" t='inlineStr'><is>"+runs.map{$0.xmlText}.joined()+"</is></c>"}
                     else if v.first=="="{body+="><f>\(xml(lookupXML(String(v.dropFirst()),writing:true)))</f></c>"}
-                    else if v.utf8.count<=15,Double(v)?.isFinite==true,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
+                    else if numeric(v){body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
                 body+="</row>"

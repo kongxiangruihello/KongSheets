@@ -72,6 +72,26 @@ private struct RowScanner{
         i=data.baseAddress!.distance(to:UnsafeRawPointer(end))
         return String(bytes:data[start..<i],encoding:.utf8)
     }
+    // Verify the row suffix and column bounds directly in the XML buffer.
+    mutating func addressKey(_ row:Int)->String?{
+        let start=i
+        var column=0,number=0
+        while i<data.count,data[i]>=65,data[i]<=90{
+            column=column*26+Int(data[i])-64
+            guard column<=256 else{return nil}
+            i+=1
+        }
+        guard column>0,i<data.count,data[i] != 48 else{return nil}
+        while i<data.count,data[i]>=48,data[i]<=57{
+            number=number*10+Int(data[i])-48
+            guard number<=100000 else{return nil}
+            i+=1
+        }
+        guard number==row,i<data.count,data[i]==39 else{return nil}
+        let key=String(decoding:data[start..<i],as:UTF8.self)
+        i+=1
+        return key
+    }
     mutating func attribute()->String?{
         guard let v=until(39),take("'") else{return nil}
         return v
@@ -107,14 +127,14 @@ extension LargeSheet{
                 if hide{hidden.insert(row-1)}
                 if let h=height{heights[row-1]=h}
                 while !input.take("</row>"){
-                    guard input.take("<c r='"),let key=input.attribute(),let (r,c)=pos(key),r==row-1,c<256,input.take(" s='") else{return false}
+                    guard input.take("<c r='"),let key=input.addressKey(row),input.take(" s='") else{return false}
                     let style:Int
                     if input.take("0'"){style=0}
                     else{guard let token=input.attribute(),let n=Int(token) else{return false};style=n}
                     guard formats.indices.contains(style) else{return false}
                     let raw:String
                     if input.take("><v>"){
-                        guard let n=input.until(60),!n.contains("&"),input.take("</v></c>") else{return false}
+                        guard let n=input.until(60),!n.utf8.contains(38),input.take("</v></c>") else{return false}
                         raw=n
                     }else if input.take("><f>"){
                         guard let f=input.text(),!f.isEmpty,input.take("</f></c>") else{return false}
