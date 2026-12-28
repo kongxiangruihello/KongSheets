@@ -1,5 +1,6 @@
 import Foundation
 public struct Cell: Codable, Equatable {
+    public var unlocked:Bool?
     public var raw:String{didSet{if raw != oldValue{runs=nil}}}
     public var runs:[TextRun]?,link:String?,formatCode:String?,edges:[String:Edge]?
     public var note:String?
@@ -24,6 +25,7 @@ public func pos(_ s:String)->(Int,Int)? {
 }
 public struct Sheet:Codable {
     public var name:String
+    public var protection:[String:String]?
     public var pictures:[SheetPicture]?
     public var visibility:String?
     public var pivotSource:PivotSource?
@@ -34,7 +36,11 @@ public struct Sheet:Codable {
     public var printing:PrintLayout?
     public var cells=[String:Cell]()
     public init(_ name:String){self.name=name}
-    public mutating func set(_ k:String,_ value:Cell){cells[k]=value == Cell() ? nil:value}
+    public mutating func set(_ k:String,_ value:Cell){
+        var next=value
+        if protected{next.unlocked=cells[k]?.unlocked}
+        cells[k]=next == Cell() ? nil:next
+    }
     public mutating func shift(rows:Bool,at i:Int,delta d:Int) throws {
         if !(rules ?? []).isEmpty{throw Failure("请先清除本表的验证和条件格式规则，避免插删后范围错位。")}
         // Block structural edits if a formula cannot be safely rewritten.

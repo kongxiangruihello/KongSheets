@@ -191,7 +191,7 @@ public extension Records{
 }
 
 public struct PivotSource:Codable,Equatable{
-    var name:String,fields:[String],groups:[Int],column:Int?,measure:Int,mode:Int
+    public var name:String,fields:[String],groups:[Int],column:Int?,measure:Int,mode:Int
     public func refresh(_ book:Book)throws->Sheet{
         guard let i=book.sheets.firstIndex(where:{$0.name==name}) else{throw Failure("找不到源表，请重新创建透视表。")}
         let t=Records(book.sheets[i],Calculator(book,i))

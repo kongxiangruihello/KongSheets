@@ -12,7 +12,7 @@ final class TableViewState {
 extension Editor {
     var records:Records{Records(sheet,calc)}
     func dataMenu()->Choices{
-        Choices("数据",["升序排列","降序排列","多条件排序…","表头筛选…","清除所有筛选","下拉列表…","数字范围验证…","条件格式…","清除选区规则","查找重复项…","删除重复记录…","文本分列…","检查空白及异常…","分类汇总…","清除检查标记"]){[weak self] i in
+        Choices("数据",["升序排列","降序排列","多条件排序…","表头筛选…","清除所有筛选","下拉列表…","数字范围验证…","条件格式…","清除选区规则","查找重复项…","删除重复记录…","文本分列…","检查空白及异常…","分类汇总…","清除检查标记","管理条件格式与验证…","从选区提取下拉选项…","解锁选区","锁定选区","保护或解除工作表保护…"]){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid)
             e.performData(i)
@@ -77,6 +77,7 @@ extension Editor {
     }
     func performData(_ action:Int){
         window.makeFirstResponder(grid);commit()
+        if action>=15{do{try manageData(action)}catch{_=alert("操作未完成",error.localizedDescription)};return}
         if action==3{showFilter(grid.c);return}
         if action==14{state.flags=[];updateFilter();showStatistics();grid.needsDisplay=true;return}
         if action==4{state.reset();applyFilters([],enabled:false);return}

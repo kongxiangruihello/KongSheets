@@ -3,10 +3,12 @@ import Foundation
 struct Format:Hashable {
     var formatCode:String?,edges:[String:Edge]?
     var vertical:String?,underline:String?,strike:Bool?,rotation:Int?,indent:Int?,shrink:Bool?
+    var unlocked:Bool?
     var bits:Int
     var alignment:String?,wrap:Bool?
     var face:String?,size:Int?,ink:String?,fill:String?,border:Bool?,kind:Int?
     init(_ c:Cell=Cell()){
+        unlocked=c.unlocked
         vertical=c.vertical;underline=c.underline;strike=c.strike;rotation=c.rotation;indent=c.indent;shrink=c.shrink
         formatCode=c.formatCode;edges=c.edges
         alignment=c.alignment;wrap=c.wrap
@@ -14,6 +16,7 @@ struct Format:Hashable {
     }
     func cell(_ text:String)->Cell{
         var c=Cell(text,bits+(fill=="D5F2E4" ? 4:0))
+        c.unlocked=unlocked
         c.vertical=vertical;c.underline=underline;c.strike=strike;c.rotation=rotation;c.indent=indent;c.shrink=shrink
         c.formatCode=formatCode;c.edges=edges
         c.alignment=alignment;c.wrap=wrap
@@ -63,7 +66,9 @@ struct Styles {
             if let n=f.rotation{extra+=" textRotation='\(n)'"}
             if let n=f.indent{extra+=" indent='\(n)'"}
             if f.shrink==true{extra+=" shrinkToFit='1'"}
-            xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'\(extra)/></xf>"
+            let protect=f.unlocked==true ? "<protection locked='0'/>":""
+            let apply=f.unlocked==true ? " applyProtection='1'":""
+            xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'\(apply)><alignment horizontal='\(alignment)' wrapText='\(wrapped)'\(extra)/>\(protect)</xf>"
         }
         return """
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="\(codes.count)">\(numbers)</numFmts><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="\(items.count)">\(borders)</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
@@ -88,6 +93,7 @@ func readStyles(_ root:XMLNode)->[Format]{
             let i=Int(attribute(xf,k)) ?? 0;return a.indices.contains(i) ? a[i]:nil
         }
         var f=Format()
+        if ["false","0"].contains(attribute(children(xf,"protection").first,"locked")){f.unlocked=true}
         let align=children(xf,"alignment").first
         let vertical=attribute(align,"vertical")
         if ["top","bottom","center","justify","distributed"].contains(vertical){f.vertical=vertical}

@@ -180,3 +180,19 @@ extension Sheet {
         for (k,v) in changes{set(k,v)}
     }
 }
+
+extension Records{
+    public func listOptions(_ area:Span)throws->[String]{
+        guard area.left==area.right else{throw Failure("请选中一列作为下拉列表来源。")}
+        var seen=Set<String>(),result=[String](),length=0
+        for row in area.top...area.bottom{
+            let text=value(row,area.left).trimmingCharacters(in:.whitespacesAndNewlines)
+            if text.isEmpty || !seen.insert(text).inserted{continue}
+            length+=text.utf16.count+1
+            guard length<=254,!text.hasPrefix("="),text.rangeOfCharacter(from:CharacterSet(charactersIn:",\"").union(.newlines))==nil else{throw Failure("列表过长或含逗号、引号、换行或公式，请调整源数据。")}
+            result.append(text)
+        }
+        guard !result.isEmpty else{throw Failure("没有可用选项。")}
+        return result
+    }
+}

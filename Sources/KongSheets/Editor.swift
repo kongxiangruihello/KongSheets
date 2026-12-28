@@ -130,7 +130,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
     }
     func info(){
         let g=grid
-        indicateFormat();location.stringValue=g.key
+        indicateFormat();location.stringValue=(sheet.locked(g.key) ? "🔒 ":"")+g.key
         formula.stringValue=sheet.cells[g.key]?.raw ?? ""
         showHelp()
         if formula.stringValue.hasPrefix("="),let reason=Functions.errors[calc.display(g.key)]{
@@ -145,7 +145,11 @@ final class Editor:NSObject,NSTextFieldDelegate {
         for r in g.rows where !hidden.contains(r){for c in g.cols where !hiddenCols.contains(c){if let v=Double(calc.display(address(r,c))){n+=1;sum+=v}}}
         status.stringValue="已选 \(count) 格    数值 \(n)    合计 \(number(sum))    平均 \(n==0 ? "—":number(sum/Double(n)))"
     }
-    func change(_ b:Book,_ i:Int,_ changed:String?=nil){
+    func change(_ b:Book,_ i:Int,_ changed:String?=nil,protectionToggle:Bool=false){
+        if !protectionToggle && !undo.isUndoing && !undo.isRedoing{
+            do{try book.checkProtection(b,key:changed)}
+            catch{refresh();_=alert("工作表已保护",error.localizedDescription);return}
+        }
         if index==i && book.sheets.count==b.sheets.count && !undo.isUndoing && !undo.isRedoing{
             do{
                 if let k=changed,let (r,c)=pos(k){
