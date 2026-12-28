@@ -40,7 +40,18 @@ final class PictureView:NSView{
         if [51,117].contains(event.keyCode){removeImage(nil)}else{super.keyDown(with:event)}
     }
     override func menu(for event:NSEvent)->NSMenu?{
-        let m=NSMenu();m.addItem(withTitle:"删除图片",action:#selector(removeImage(_:)),keyEquivalent:"").target=self;return m
+        let m=NSMenu()
+        m.addItem(ActionItem("复制图片"){[weak self] in
+            if let image=self?.image{let p=NSPasteboard.general;p.clearContents();p.writeObjects([image])}
+        })
+        m.addItem(ActionItem("图片另存为…"){[weak self] in
+            guard let data=self?.picture?.data else{return}
+            let panel=NSSavePanel();panel.allowedContentTypes=data.first==137 ? [.png]:[.jpeg]
+            if panel.runModal() == .OK,let url=panel.url{
+                do{try data.write(to:url,options:.atomic)}catch{_=alert("保存失败",error.localizedDescription)}
+            }
+        })
+        m.addItem(withTitle:"删除图片",action:#selector(removeImage(_:)),keyEquivalent:"").target=self;return m
     }
     @objc func removeImage(_ sender:Any?){
         guard let e=editor else{return}

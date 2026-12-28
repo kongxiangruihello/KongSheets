@@ -3,6 +3,7 @@ public struct Cell: Codable, Equatable {
     public var raw:String{didSet{if raw != oldValue{runs=nil}}}
     public var runs:[TextRun]?,link:String?,formatCode:String?,edges:[String:Edge]?
     public var note:String?
+    public var vertical:String?,underline:String?,strike:Bool?,rotation:Int?,indent:Int?,shrink:Bool?
     public var style:Int
     public var alignment:String?,wrap:Bool?
     public var face:String?, size:Int?, ink:String?, fill:String?, border:Bool?, kind:Int?

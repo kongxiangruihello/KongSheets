@@ -20,3 +20,8 @@ assert len(s._images)==len(s._charts)==1
 with ZipFile(file) as z:
     assert z.read('xl/media/photo1_0.png')==(base/'plot0.png').read_bytes()
 print('External workbook round trip verified: panes, visibility, links, custom number, edge, rich text, chart, note and image bytes')
+assert s['B2'].alignment.vertical=='top' and s['B2'].alignment.indent==1
+assert s['B2'].alignment.textRotation==20 and s['B2'].alignment.shrinkToFit
+assert s['B2'].font.underline=='double' and s['B2'].font.strike
+assert s['F2'].value[0].font.rFont=='Georgia' and s['F2'].value[0].font.sz==16
+print("Extended styles verified: alignment, indent, rotation, shrink, underline, strike and rich run font")

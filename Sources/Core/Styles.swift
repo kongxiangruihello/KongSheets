@@ -2,16 +2,19 @@ import Foundation
 
 struct Format:Hashable {
     var formatCode:String?,edges:[String:Edge]?
+    var vertical:String?,underline:String?,strike:Bool?,rotation:Int?,indent:Int?,shrink:Bool?
     var bits:Int
     var alignment:String?,wrap:Bool?
     var face:String?,size:Int?,ink:String?,fill:String?,border:Bool?,kind:Int?
     init(_ c:Cell=Cell()){
+        vertical=c.vertical;underline=c.underline;strike=c.strike;rotation=c.rotation;indent=c.indent;shrink=c.shrink
         formatCode=c.formatCode;edges=c.edges
         alignment=c.alignment;wrap=c.wrap
         bits=c.style & 3;face=c.face;size=c.size;ink=c.ink;fill=c.fill ?? (c.style&4==4 ? "D5F2E4":nil);border=c.border;kind=c.kind
     }
     func cell(_ text:String)->Cell{
         var c=Cell(text,bits+(fill=="D5F2E4" ? 4:0))
+        c.vertical=vertical;c.underline=underline;c.strike=strike;c.rotation=rotation;c.indent=indent;c.shrink=shrink
         c.formatCode=formatCode;c.edges=edges
         c.alignment=alignment;c.wrap=wrap
         c.face=face;c.size=size;c.ink=ink;c.fill=fill=="D5F2E4" ? nil:fill;c.border=border;c.kind=kind
@@ -35,7 +38,9 @@ struct Styles {
             let bold=f.bits&1==1 ? "<b/>":"",italic=f.bits&2==2 ? "<i/>":""
             let color=f.ink.map{"<color rgb='FF\($0)'/>"} ?? ""
             let face=xml(f.face ?? "Arial")
-            fonts+="<font>\(bold)\(italic)\(color)<sz val='\(f.size ?? 12)'/><name val=\"\(face)\"/></font>"
+            let underline=f.underline.map{"<u val=\"\(xml($0))\"/>"} ?? ""
+            let strike=f.strike==true ? "<strike/>":""
+            fonts+="<font>\(underline)\(strike)\(bold)\(italic)\(color)<sz val='\(f.size ?? 12)'/><name val=\"\(face)\"/></font>"
             var fill=0
             if let hex=f.fill{fill=count;count+=1;fills+="<fill><patternFill patternType='solid'><fgColor rgb='FF\(hex)'/></patternFill></fill>"}
             let alignment=f.alignment ?? "general"
@@ -54,7 +59,11 @@ struct Styles {
                 if let e=sides[side]{borders+="<\(side) style=\"\(xml(e.style))\"><color rgb=\"FF\(xml(e.color))\"/></\(side)>"}
             }
             borders+="</border>"
-            xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'/></xf>"
+            var extra=f.vertical.map{" vertical=\"\(xml($0))\""} ?? ""
+            if let n=f.rotation{extra+=" textRotation='\(n)'"}
+            if let n=f.indent{extra+=" indent='\(n)'"}
+            if f.shrink==true{extra+=" shrinkToFit='1'"}
+            xfs+="<xf numFmtId='\(fmt)' fontId='\(i)' fillId='\(fill)' borderId='\(i)' xfId='0' applyNumberFormat='1' applyFont='1' applyFill='1' applyBorder='1' applyAlignment='1'><alignment horizontal='\(alignment)' wrapText='\(wrapped)'\(extra)/></xf>"
         }
         return """
         <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="\(codes.count)">\(numbers)</numFmts><fonts count="\(items.count)">\(fonts)</fonts><fills count="\(count)">\(fills)</fills><borders count="\(items.count)">\(borders)</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="\(items.count)">\(xfs)</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>\(DataRule.differential)</styleSheet>
@@ -80,11 +89,21 @@ func readStyles(_ root:XMLNode)->[Format]{
         }
         var f=Format()
         let align=children(xf,"alignment").first
+        let vertical=attribute(align,"vertical")
+        if ["top","bottom","center","justify","distributed"].contains(vertical){f.vertical=vertical}
+        if let n=Int(attribute(align,"textRotation")),(0...180).contains(n) || n==255{f.rotation=n}
+        if let n=Int(attribute(align,"indent")),(0...250).contains(n){f.indent=n}
+        if ["1","true"].contains(attribute(align,"shrinkToFit")){f.shrink=true}
         let direction=attribute(align,"horizontal")
         if ["left","right","center"].contains(direction){f.alignment=direction}
         if ["1","true"].contains(attribute(align,"wrapText")){f.wrap=true}
         let font=node(fonts,"fontId")
         func enabled(_ k:String)->Bool{guard let flag=children(font,k).first else{return false};return !["0","false"].contains(attribute(flag,"val"))}
+        if enabled("strike"){f.strike=true}
+        if let u=children(font,"u").first{
+            let kind=attribute(u,"val")
+            if kind != "none"{f.underline=kind.isEmpty ? "single":kind}
+        }
         f.bits=(enabled("b") ? 1:0)+(enabled("i") ? 2:0)
         let name=attribute(children(font,"name").first,"val")
         if !name.isEmpty && name != "Arial"{f.face=name}

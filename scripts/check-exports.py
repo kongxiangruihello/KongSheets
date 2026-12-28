@@ -91,12 +91,15 @@ sheet=ext.active
 sheet.freeze_panes='C3'
 sheet.row_dimensions[3].hidden=True
 sheet.column_dimensions['D'].hidden=True
+from openpyxl.styles import Font
+sheet['B2'].alignment=Alignment(vertical='top', indent=1,textRotation=20,shrinkToFit=True)
+sheet['B2'].font=Font(underline='double',strike=True)
 sheet['B2'].number_format='¥#,##0.00'
 sheet['B2'].border=Border(bottom=Side(style='double',color='FF176856'))
 sheet['A1'].comment=Comment("核对", "测试")
 sheet['A2'].hyperlink='https://example.org/?a=1&b=2'
 sheet['A3'].hyperlink='file:///Users/example/notes.pdf'
-sheet['F2']=CellRichText([TextBlock(InlineFont(b=True,color='FFAB382C'),'重点'),'文献'])
+sheet['F2']=CellRichText([TextBlock(InlineFont(b=True,color='FFAB382C',rFont='Georgia',sz=16),'重点'),'文献'])
 img=WorkbookImage(base / 'plot0.png')
 img.width=210
 img.height=120

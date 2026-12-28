@@ -137,7 +137,15 @@ final class Grid:NSView {
             if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
             let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil && mark?.type != "colorScale" ? .labelColor:.black))
             let text=cell.formatted(value)
-            cell.attributed(text,font,color,p).draw(in:b.divided(atDistance:inset,from:.minXEdge).remainder.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)))
+            var content=b.divided(atDistance:min(inset,b.width),from:.minXEdge).remainder.insetBy(dx:5,dy:2)
+            guard content.width>0,content.height>0 else{return}
+            if cell.wrap != true{
+                let gap=max(0,content.height-size*1.4)
+                content.origin.y+=cell.vertical=="top" ? 0:cell.vertical=="bottom" ? gap:gap/2
+                content.size.height-=gap
+            }
+            if let indent=cell.indent{p.firstLineHeadIndent=CGFloat(indent)*size}
+            cell.attributed(text,font,color,p).draw(in:content)
         }
         var drawn=Set<String>()
         for row in rr{for column in cc{

@@ -96,6 +96,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 try e.testEditing()
                 try e.testAnalysis()
                 try e.testFidelity()
+                try testSessions()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
@@ -131,9 +132,12 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         suspend();editor=nil;w.isDocumentEdited=false;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开表格…"){self.openFile()},Choices("教学与科研模板",Templates.names){i in self.start(Templates.make(i),Templates.names[i])},Button("成绩管理"){self.start(Templates.make(0),Templates.names[0])},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
-        let body=stack([Welcome(),actions],true);body.spacing=16
+        let actions=stack([new,Button("打开工作簿…"){self.openFile()},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
+        let heading=label("教学与研究",18);heading.textColor = .labelColor
+        let templates=stack(Templates.names.indices.map{TemplateCard($0)});templates.spacing=12
+        let body=stack([Welcome(),actions],true);body.spacing=15
         historyButtons(body)
+        body.addArrangedSubview(heading);body.addArrangedSubview(templates)
         for (key,name) in [("fav","收藏"),("recent","最近打开")] {
             let header=label(name,18);header.textColor=green
             let count=label(String(list(key).count),12);count.textColor = .secondaryLabelColor
@@ -153,6 +157,10 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         let content=LibraryPage(frame:NSRect(x:0,y:0,width:840,height:max(460,body.fittingSize.height+70)))
         body.frame=NSRect(origin:NSPoint(x:36,y:35),size:body.fittingSize);content.addSubview(body);sc.documentView=content
         sc.drawsBackground=false;display(sc,in:w)
+        content.autoresizingMask=[.width]
+        body.autoresizingMask=[.minXMargin,.maxXMargin]
+        content.setFrameSize(NSSize(width:max(840,w.contentLayoutRect.width-30),height:content.frame.height))
+        body.setFrameOrigin(NSPoint(x:max(24,(content.frame.width-760)/2),y:32))
     }
     func start(_ b:Book,_ name:String,_ url:URL?=nil,recover:Bool=false,draft:URL?=nil){
         suspend();editor=nil

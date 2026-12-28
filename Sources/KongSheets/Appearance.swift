@@ -4,14 +4,18 @@ import Core
 extension Cell{
     func attributed(_ value:String,_ font:NSFont,_ ink:NSColor,_ para:NSParagraphStyle)->NSMutableAttributedString{
         let a=NSMutableAttributedString(string:value,attributes:[.font:font,.foregroundColor:link==nil ? ink:NSColor.linkColor,.paragraphStyle:para])
-        if link != nil{a.addAttribute(.underlineStyle,value:1,range:NSRange(location:0,length:a.length))}
+        if strike==true{a.addAttribute(.strikethroughStyle,value:1,range:NSRange(location:0,length:a.length))}
+        if link != nil || underline != nil{a.addAttribute(.underlineStyle,value:underline?.hasPrefix("double")==true ? 9:1,range:NSRange(location:0,length:a.length))}
         if let runs=runs,value==raw{
             var start=0
             for run in runs{
                 let n=run.text.utf16.count
                 guard n<=a.length-start else{break}
                 let range=NSRange(location:start,length:n)
-                var f=font
+                let pointSize=run.points.map{CGFloat($0)*font.pointSize/CGFloat(max(1,size ?? 12))} ?? font.pointSize
+                var f=NSFont(name:run.face ?? font.fontName,size:pointSize) ?? font
+                if run.underline==true{a.addAttribute(.underlineStyle,value:1,range:range)}
+                if run.strike==true{a.addAttribute(.strikethroughStyle,value:1,range:range)}
                 if run.bold{f=NSFontManager.shared.convert(f,toHaveTrait:.boldFontMask)}
                 if run.italic{f=NSFontManager.shared.convert(f,toHaveTrait:.italicFontMask)}
                 a.addAttribute(.font,value:f,range:range)
@@ -139,7 +143,7 @@ extension Editor{
                 if range.length==0 || NSIntersectionRange(range,NSRange(location:offset,length:length)).length>0{
                     if op==0{run.bold=true}else if op==1{run.italic=true}else if op==5{run=TextRun(text)}else{run.color=["216B52","2355A1","AE3F30"][op-2]}
                 }
-                if let last=result.last,last.bold==run.bold,last.italic==run.italic,last.color==run.color{result[result.count-1].text+=text}else{result.append(run)}
+                if let last=result.last,last.bold==run.bold,last.italic==run.italic,last.color==run.color,last.face==run.face,last.points==run.points,last.underline==run.underline,last.strike==run.strike{result[result.count-1].text+=text}else{result.append(run)}
                 offset+=length
             }
         }

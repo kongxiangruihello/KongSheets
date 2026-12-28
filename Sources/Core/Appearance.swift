@@ -6,13 +6,18 @@ public struct Edge:Codable,Hashable{
     static let basic=Edge("thin","54756B")
 }
 public struct TextRun:Codable,Equatable{
+    public var face:String?,points:Double?,underline:Bool?,strike:Bool?
     public var text:String,bold:Bool,italic:Bool,color:String?
     public init(_ text:String,_ bold:Bool=false,_ italic:Bool=false,_ color:String?=nil){
         self.text=text;self.bold=bold;self.italic=italic;self.color=color
     }
     var xmlText:String{
         let colorTag=color.map{"<color rgb='FF\(xml($0))'/>"} ?? ""
-        return "<r><rPr>"+(bold ? "<b/>":"")+(italic ? "<i/>":"")+colorTag+"</rPr><t xml:space='preserve'>"+xml(text)+"</t></r>"
+        var more=face.map{"<rFont val=\"\(xml($0))\"/>"} ?? ""
+        if let n=points{more+="<sz val='\(n)'/>"}
+        if underline==true{more+="<u/>"}
+        if strike==true{more+="<strike/>"}
+        return "<r><rPr>"+more+(bold ? "<b/>":"")+(italic ? "<i/>":"")+colorTag+"</rPr><t xml:space='preserve'>"+xml(text)+"</t></r>"
     }
     static func read(_ node:XMLNode?)->[TextRun]?{
         let runs=children(node,"r").compactMap{r -> TextRun? in
@@ -21,7 +26,13 @@ public struct TextRun:Codable,Equatable{
             let text=children(r,"t").compactMap{$0.stringValue}.joined()
             guard !text.isEmpty else{return nil}
             let hex=String(attribute(children(p,"color").first,"rgb").suffix(6))
-            return TextRun(text,on("b"),on("i"),hex.count==6 && hex.allSatisfy{$0.isHexDigit} ? hex:nil)
+            var item=TextRun(text,on("b"),on("i"),hex.count==6 && hex.allSatisfy{$0.isHexDigit} ? hex:nil)
+            let face=attribute(children(p,"rFont").first,"val")
+            if !face.isEmpty{item.face=face}
+            if let z=Double(attribute(children(p,"sz").first,"val")),z>=1,z<=409{item.points=z}
+            if on("u"){item.underline=true}
+            if on("strike"){item.strike=true}
+            return item
         }
         return runs.isEmpty ? nil:runs
     }

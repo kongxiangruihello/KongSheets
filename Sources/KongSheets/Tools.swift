@@ -41,7 +41,7 @@ extension Editor {
         let fillMenu=menu("底色",["无","青玉","浅蓝","杏黄","浅红","淡紫","松绿"]){e,i in
             e.style{v in v.style &= 3;v.fill=fill[i];if i==1{v.style |= 4;v.fill=nil}}
         }
-        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关"]){e,i in
+        let formatMenu=menu("格式",["常规","数字  0.00","百分比  0.00%","日期  yyyy-mm-dd","全部边框","清除边框","清除格式","左对齐","居中","右对齐","自动换行开关","下划线","删除线","顶端对齐","垂直居中","底端对齐"]){e,i in
             e.style{v in
                 switch i{
                 case 0...3:let ids:[Int?]=[nil,2,10,14];v.kind=ids[i];v.formatCode=nil
@@ -49,6 +49,9 @@ extension Editor {
                 case 5:v.border=nil;v.edges=nil
                 case 7...9:v.alignment=["left","center","right"][i-7]
                 case 10:v.wrap=v.wrap==true ? nil:true
+                case 11:v.underline=v.underline==nil ? "single":nil
+                case 12:v.strike=v.strike==true ? nil:true
+                case 13...15:v.vertical=["top","center","bottom"][i-13]
                 default:v=v.styled(like:Cell())
                 }
             }
