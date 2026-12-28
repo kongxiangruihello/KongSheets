@@ -72,6 +72,7 @@ public extension Records{
         bottom+=fields.map{cols[$0]!.result(mode)}
         bottom+=metrics.map{grand.result($0)}
         out.reportRow(keys.count+1,bottom,accent:true)
+        if hidden.isEmpty{out.pivotSource=PivotSource(name:sheet.name,fields:(0...right).map{heading($0)},groups:groups,column:column,measure:measure,mode:mode)}
         out.geometry.freezeCol=true
         out.geometry.widths[header.count-1]=168
         out.cells["A1"]?.note="源表 "+sheet.name+" · 统计列 "+heading(measure)+" · 总计按原始记录计算"
@@ -183,4 +184,25 @@ public extension Records{
         }
         return out
     }
+}
+
+public struct PivotSource:Codable,Equatable{
+    var name:String,fields:[String],groups:[Int],column:Int?,measure:Int,mode:Int
+    public func refresh(_ book:Book)throws->Sheet{
+        guard let i=book.sheets.firstIndex(where:{$0.name==name}) else{throw Failure("找不到源表，请重新创建透视表。")}
+        let t=Records(book.sheets[i],Calculator(book,i))
+        guard (0...t.right).map({t.heading($0)})==fields else{throw Failure("源表字段已改变，请重新指定分组和统计列。")}
+        return try t.pivot(groups,column:column,measure:measure,mode:mode)
+    }
+}
+
+private let lookupToken=try! NSRegularExpression(pattern:#"(?i)"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\d_.])(_xlfn\.)?(XLOOKUP)(?=\s*\()"#)
+func lookupXML(_ formula:String,writing:Bool)->String{
+    guard formula.localizedCaseInsensitiveContains("XLOOKUP") else{return formula}
+    let s=NSMutableString(string:formula)
+    for m in lookupToken.matches(in:formula,range:NSRange(location:0,length:s.length)).reversed() where m.range(at:2).location != NSNotFound{
+        if writing && m.range(at:1).location==NSNotFound{s.insert("_xlfn.",at:m.range.location)}
+        else if !writing && m.range(at:1).location != NSNotFound{s.deleteCharacters(in:m.range(at:1))}
+    }
+    return s as String
 }

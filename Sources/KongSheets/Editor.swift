@@ -64,7 +64,7 @@ final class Editor:NSObject,NSTextFieldDelegate {
             guard let e=self else{return};e.window.makeFirstResponder(e.grid);e.commit();e.pasteCells(i)
         }
         let paint=btn("格式刷"){$0.paintStyle()};brushButton=paint
-        let top=stack([brand,btn("首页"){_ in app.home()},files,btn("保存"){e in _=e.save()},btn("打印"){$0.openPrint()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},paste,paint,btn("批注"){$0.note()},btn("查找"){$0.toggleFind()},dataMenu(),plotMenu()])
+        let top=stack([brand,btn("首页"){_ in app.home()},files,btn("保存"){e in _=e.save()},btn("打印"){$0.openPrint()},btn("撤销"){$0.undo.undo()},btn("重做"){$0.undo.redo()},paste,paint,btn("批注"){$0.note()},btn("查找"){$0.toggleFind()},dataMenu(),analysisMenu(),plotMenu()])
         top.spacing=5
         for v in top.arrangedSubviews{if let b=v as? Button{b.font = .systemFont(ofSize:12)}}
         let icons=["首页":"house","保存":"square.and.arrow.down","打印":"printer","撤销":"arrow.uturn.backward","重做":"arrow.uturn.forward","查找":"magnifyingglass","批注":"note.text","格式刷":"paintbrush"]

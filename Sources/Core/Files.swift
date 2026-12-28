@@ -88,9 +88,13 @@ extension Book {
             formats=readStyles(styles.rootElement()!)
             colors=DataRule.colors(styles.rootElement()!)
         }
+        var pivots=[String:PivotSource]()
         var charts=[String:[Plot]]()
         if zip["xl/kongsheets.xml"] != nil{
             let metadata=try doc("xl/kongsheets.xml")
+            for item in kids(metadata.rootElement()!,"pivot"){
+                if let d=Data(base64Encoded:item.stringValue ?? ""){pivots[attr(item,"sheet")]=try JSONDecoder().decode(PivotSource.self,from:d)}
+            }
             for item in kids(metadata.rootElement()!,"plots"){
                 guard let data=Data(base64Encoded:item.stringValue ?? "") else{throw Failure("图表信息损坏")}
                 let list=try JSONDecoder().decode([Plot].self,from:data)
@@ -119,6 +123,7 @@ extension Book {
             }
             let root=try document(bytes)
             s.printing=PrintLayout.load(root.rootElement()!,printNames,b.sheets.count)
+            s.pivotSource=pivots[s.name]
             s.charts=charts[s.name]
             s.rules=DataRule.decode(root.rootElement()!,colors)
             s.geometry=try Layout.read(root.rootElement()!)
@@ -130,7 +135,7 @@ extension Book {
                 var v=kids(n,"v").first?.stringValue ?? ""
                 if let f=kids(n,"f").first {
                     guard let expr=f.stringValue,!expr.isEmpty else{throw Failure("暂不支持共享公式，请在 Excel 中转换后再打开。")}
-                    v="="+expr
+                    v="="+lookupXML(expr,writing:false)
                 }else if attr(n,"t")=="s" {
                     guard let i=Int(v),shared.indices.contains(i) else{throw Failure("共享字符串索引错误")};v=shared[i]
                 }else if attr(n,"t")=="inlineStr"{v=kids(n,"is").map(txt).joined()}
@@ -159,7 +164,7 @@ extension Book {
     public func write(_ url:URL)throws {
         let data=try pack()
         let check=try Book.decode(Archive(data:data,accessMode:.read))
-        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.tabColor==$1.tabColor && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
+        guard sheets.count==check.sheets.count,zip(sheets,check.sheets).allSatisfy({$0.name==$1.name && $0.tabColor==$1.tabColor && $0.pivotSource==$1.pivotSource && $0.cells==$1.cells && $0.geometry==$1.geometry && $0.orderedRules==$1.orderedRules && $0.charts==$1.charts && $0.printing==$1.printing}) else{throw Failure("回读校验失败，未覆盖文件。")}
         let staging=url.deletingLastPathComponent().appendingPathComponent(".kongsheets-"+UUID().uuidString)
         try data.write(to:staging,options:.withoutOverwriting)
         guard Darwin.rename(staging.path,url.path)==0 else{
@@ -199,11 +204,15 @@ extension Book {
                 for (_,k) in (groups[r] ?? []).sorted(by:{$0.0<$1.0}){
                     let cell=s.cells[k]!,v=cell.raw
                     body+="<c r='\(k)' s='\(table.index(cell))'"
-                    if v.first=="="{body+="><f>\(xml(String(v.dropFirst())))</f></c>"}
+                    if v.first=="="{body+="><f>\(xml(lookupXML(String(v.dropFirst()),writing:true)))</f></c>"}
                     else if Double(v)?.isFinite==true,v.count<=15,numeric.firstMatch(in:v,range:NSRange(location:0,length:v.utf16.count)) != nil{body+="><v>\(v)</v></c>"}
                     else{body+=" t='inlineStr'><is><t xml:space='preserve'>\(xml(v))</t></is></c>"}
                 }
                 body+="</row>"
+            }
+            if let pivot=s.pivotSource{
+                let data=try JSONEncoder().encode(pivot).base64EncodedString()
+                metadata+="<pivot sheet=\"\(xml(s.name))\">\(data)</pivot>"
             }
             if let plots=s.charts{
                 let data=try JSONEncoder().encode(plots).base64EncodedString()

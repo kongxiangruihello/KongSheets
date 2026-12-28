@@ -10,7 +10,7 @@ final class Welcome:NSView {
         func line(_ text:String,_ font:NSFont,_ x:CGFloat,_ y:CGFloat,_ alpha:CGFloat){
             (text as NSString).draw(at:NSPoint(x:x,y:y),withAttributes:[.font:font,.foregroundColor:NSColor.white.withAlphaComponent(alpha)])
         }
-        line("K O N G O F F I C E     /     05",.systemFont(ofSize:11,weight:.medium),30,23,0.75)
+        line("K O N G O F F I C E     /     08",.systemFont(ofSize:11,weight:.medium),30,23,0.75)
         line("KongSheets",NSFont(name:"Georgia-Bold",size:41) ?? .boldSystemFont(ofSize:41),28,49,1)
         line("电子表格     ·     教学、研究与日常记录",.systemFont(ofSize:14),30,115,0.91)
         for i in 0..<8 {

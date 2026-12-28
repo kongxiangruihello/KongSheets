@@ -9,7 +9,9 @@ extension DataRule {
     static func encode(_ rules:[DataRule])->String{
         var output="",checks="",count=0
         for (i,r) in rules.enumerated(){
-            if let color=r.color,let idx=palette.firstIndex(of:color),let n=r.low{
+            if r.visual{
+                output+="<conditionalFormatting sqref='\(r.area.ref)'><cfRule type='\(r.op)' priority='\(i+1)'>\(r.visualXML)</cfRule></conditionalFormatting>"
+            }else if let color=r.color,let idx=palette.firstIndex(of:color),let n=r.low{
                 output+="<conditionalFormatting sqref='\(r.area.ref)'><cfRule type='cellIs' dxfId='\(idx)' priority='\(i+1)' operator='\(r.op)'><formula>\(n)</formula></cfRule></conditionalFormatting>"
             }else if r.color==nil{
                 let kind=r.options.isEmpty ? "decimal":"list"
@@ -31,6 +33,7 @@ extension DataRule {
         for parent in children(root,"conditionalFormatting"){
             guard let area=span(parent) else{continue}
             for n in children(parent,"cfRule"){
+                if let i=visuals.firstIndex(of:attribute(n,"type")){result.append(visualRule(area,i));continue}
                 let op=attribute(n,"operator")
                 guard attribute(n,"type")=="cellIs",["lessThan","greaterThan","equal","lessThanOrEqual","greaterThanOrEqual"].contains(op),let id=Int(attribute(n,"dxfId")),colors.indices.contains(id),palette.contains(colors[id]),let val=Double(children(n,"formula").first?.stringValue ?? ""),val.isFinite else{continue}
                 result.append(DataRule(area,low:val,color:colors[id],op:op))
@@ -58,5 +61,20 @@ extension Sheet {
     var orderedRules:[DataRule]{
         let a=rules ?? []
         return a.filter{$0.color != nil}+a.filter{$0.color==nil}
+    }
+}
+
+public extension DataRule{
+    static let visuals=["colorScale","dataBar","iconSet"]
+    var visual:Bool{Self.visuals.contains(op)}
+    static func visualRule(_ area:Span,_ i:Int)->DataRule{DataRule(area,color:"176856",op:visuals[i])}
+}
+extension DataRule{
+    var visualXML:String{
+        switch op{
+        case "colorScale":return "<colorScale><cfvo type='min'/><cfvo type='percent' val='50'/><cfvo type='max'/><color rgb='FFF3B8A9'/><color rgb='FFFFEEC4'/><color rgb='FF7AC9AC'/></colorScale>"
+        case "dataBar":return "<dataBar minLength='0' maxLength='100'><cfvo type='min'/><cfvo type='max'/><color rgb='FF4EAB91'/></dataBar>"
+        default:return "<iconSet iconSet='3Arrows'><cfvo type='percent' val='0'/><cfvo type='percent' val='33'/><cfvo type='percent' val='67'/></iconSet>"
+        }
     }
 }

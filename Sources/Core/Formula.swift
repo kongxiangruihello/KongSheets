@@ -146,11 +146,26 @@ public final class Calculator {
     private func blocks(_ sheet:Int,_ span:Span)->[Bucket]{
         (span.top/256...span.bottom/256).map{Bucket(sheet:sheet,block:$0)}
     }
+    private var bounds=[String:(Double,Double)]()
+    public func fraction(_ x:Double,in a:Span)->Double{
+        let key=a.ref
+        if bounds[key]==nil{
+            var lo=x,hi=x
+            for k in book.sheets[index].cells.keys{
+                if let (r,c)=pos(k),a.contains(r,c),let n=Double(display(k)),n.isFinite{lo=min(lo,n);hi=max(hi,n)}
+            }
+            bounds[key]=(lo,hi)
+        }
+        let (lo,hi)=bounds[key]!
+        guard hi>lo else{return 0.5}
+        let t=(x-lo)/(hi-lo)
+        return t.isFinite ? max(0,min(1,t)):0.5
+    }
     private var budget=0
     public private(set) var evaluations=0
     public convenience init(_ s:Sheet){var b=Book();b.sheets=[s];self.init(b,0)}
     public init(_ b:Book,_ i:Int){book=b;index=i}
-    public func select(_ i:Int){index=i}
+    public func select(_ i:Int){bounds.removeAll();index=i}
     private func unlink(_ k:Key){
         for src in sources.removeValue(forKey:k) ?? []{
             links[src]?.remove(k)
@@ -165,7 +180,7 @@ public final class Calculator {
         cache[k]=nil
     }
     public func update(_ b:Book,sheet:Int,key:String){
-        book=b;index=sheet
+        bounds.removeAll();book=b;index=sheet
         var queue=[Key(sheet:sheet,address:key)],seen=Set<Key>()
         while let k=queue.popLast(){
             if !seen.insert(k).inserted{continue}
@@ -293,6 +308,8 @@ extension Book {
             changes.append((i,k,t as String))
         }
         for (i,k,new) in changes{sheets[i].cells[k]?.raw=new}
+        let old=sheets[target].name
+        for i in sheets.indices where sheets[i].pivotSource?.name==old{sheets[i].pivotSource?.name=name}
         sheets[target].name=name
     }
 }

@@ -19,6 +19,7 @@ public func pos(_ s:String)->(Int,Int)? {
 }
 public struct Sheet:Codable {
     public var name:String
+    public var pivotSource:PivotSource?
     public var tabColor:String?
     public var layout:Layout?
     public var rules:[DataRule]?

@@ -43,7 +43,7 @@ final class LargeSheet:NSObject,XMLParserDelegate{
         guard path.count==4,path[1]=="sheetData",path[2]=="row",tag=="c" else{return}
         if let f=expr{
             guard !f.isEmpty else{failure=Failure("暂不支持共享公式，请在 Excel 中转换后再打开。");parser.abortParsing();return}
-            value="="+f
+            value="="+lookupXML(f,writing:false)
         }else if kind=="s"{
             guard let i=Int(value),shared.indices.contains(i) else{failure=Failure("共享字符串索引错误");parser.abortParsing();return}
             value=shared[i]

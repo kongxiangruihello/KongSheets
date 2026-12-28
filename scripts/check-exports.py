@@ -70,3 +70,12 @@ assert edit.active.sheet_properties.tabColor.rgb=='FF176A51'
 assert edit.active['B1'].comment.text=='确认 & 复核'
 assert edit.active['C4'].value=='=B4+1'
 print('External reader verified comments, tab color, sheet order and relative formulas')
+
+analysis=load_workbook(base / 'analysis.xlsx')
+assert analysis['数据透视']['D4'].value==80
+assert analysis['课程']['F2'].value=='=_xlfn.XLOOKUP(80,C2:C5,A2:A5)'
+cf=analysis['课程'].conditional_formatting
+assert {rule.type for span in cf for rule in cf[span]}=={'colorScale','dataBar','iconSet'}
+assert analysis['直方图']._charts[0].gapWidth==0
+assert analysis['成绩分析']['B11'].value==0.75
+print('Analytics XLSX verified independently: pivot totals, XLOOKUP, indicators, histogram and pass rate')

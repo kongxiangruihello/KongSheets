@@ -91,6 +91,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
                 try e.testCharts()
                 try e.testPrinting()
                 try e.testEditing()
+                try e.testAnalysis()
                 trace("OK: update progress and asset validation")
             }catch{trace(error.localizedDescription);exit(1)}
             print("KongSheets smoke passed")
@@ -126,7 +127,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
         editor=nil;source=nil;w.title="KongOffice   ·   KongSheets"
 
         let new=Button("＋  空白工作簿"){self.newBook(nil)};new.bezelColor=green
-        let actions=stack([new,Button("打开表格…"){self.openFile()},Button("成绩登记 · 40/60"){self.template(true)},Button("文献目录"){self.template(false)},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
+        let actions=stack([new,Button("打开表格…"){self.openFile()},Choices("教学与科研模板",Templates.names){i in self.start(Templates.make(i),Templates.names[i])},Button("成绩管理"){self.start(Templates.make(0),Templates.names[0])},Button("图表示例"){self.chartExample()},Button("检查更新"){Updater.check(true)}])
         let body=stack([Welcome(),actions],true);body.spacing=16
         if FileManager.default.fileExists(atPath:Editor.recovery.path){
             body.addArrangedSubview(Button("恢复上次未保存的工作簿"){

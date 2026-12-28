@@ -97,6 +97,7 @@ enum PrintRenderer{
                 if let bg=tint(conditional?.color ?? cell.fill ?? (cell.style&4==4 ? "D5F2E4":nil)){
                     bg.setFill();rect.fill()
                 }
+                let inset=Indicator(sheet,calc,r,c,raw)?.draw(rect) ?? 0
                 if p.lines || cell.border==true{
                     (cell.border==true ? NSColor.darkGray:NSColor(white:0.76,alpha:1)).setStroke()
                     let border=NSBezierPath(rect:rect);border.lineWidth=cell.border==true ? 0.7:0.35;border.stroke()
@@ -111,7 +112,7 @@ enum PrintRenderer{
                 para.lineBreakMode=cell.wrap==true ? .byCharWrapping:.byTruncatingTail
                 let value=cell.formatted(raw) as NSString
                 let top=cell.wrap==true ? 1:max(0,(h-size*1.35)/2)
-                value.draw(in:NSRect(x:x+3,y:y+top,width:w-6,height:h-top),withAttributes:[.font:font,.paragraphStyle:para,.foregroundColor:tint(cell.ink) ?? NSColor.black])
+                value.draw(in:NSRect(x:x+3+inset,y:y+top,width:w-6-inset,height:h-top),withAttributes:[.font:font,.paragraphStyle:para,.foregroundColor:tint(cell.ink) ?? NSColor.black])
             }
             y+=rowHeight[i]
         }

@@ -105,9 +105,10 @@ final class Grid:NSView {
         NSColor.textBackgroundColor.setFill();dirtyRect.fill()
         let view=visibleRect
         let rr=v.visible(view.minY,view.maxY,model.freezeRow).filter{!filteredRows.contains($0)},cc=h.visible(view.minX,view.maxX,model.freezeCol)
-        func paint(_ b:NSRect,_ value:String,_ cell:Cell,_ selected:Bool,_ header:Bool){
+        func paint(_ b:NSRect,_ value:String,_ cell:Cell,_ selected:Bool,_ header:Bool,_ mark:Indicator?=nil){
             let background=tint(cell.fill) ?? (cell.style&4==4 ? tint("D5F2E4"):nil)
             (header ? NSColor.windowBackgroundColor:background ?? NSColor.textBackgroundColor).setFill();b.fill()
+            let inset=mark?.draw(b) ?? 0
             if selected{green.withAlphaComponent(0.13).setFill();b.fill()}
             (cell.border==true ? green:NSColor.gridColor).setStroke()
             let frame=NSBezierPath(rect:b);frame.lineWidth=cell.border==true ? 1.5:0.6;frame.stroke()
@@ -118,9 +119,9 @@ final class Grid:NSView {
             var font=cell.face.flatMap{NSFont(name:$0,size:size)} ?? NSFont.systemFont(ofSize:size)
             if cell.style&1==1{font=NSFontManager.shared.convert(font,toHaveTrait:.boldFontMask)}
             if cell.style&2==2{font=NSFontManager.shared.convert(font,toHaveTrait:.italicFontMask)}
-            let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil ? .labelColor:.black))
+            let color: NSColor=header ? .secondaryLabelColor:(tint(cell.ink) ?? (background==nil && mark?.type != "colorScale" ? .labelColor:.black))
             let text=cell.formatted(value)
-            (text as NSString).draw(in:b.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
+            (text as NSString).draw(in:b.divided(atDistance:inset,from:.minXEdge).remainder.insetBy(dx:5,dy:cell.wrap==true ? 2:max(0,(b.height-size*1.4)/2)),withAttributes:[.font:font,.foregroundColor:color,.paragraphStyle:p])
         }
         var drawn=Set<String>()
         for row in rr{for column in cc{
@@ -131,7 +132,7 @@ final class Grid:NSView {
             let value=owner.calc.display(k)
             if let rule=owner.sheet.rules?.first(where:{$0.color != nil && $0.area.contains(row,column) && $0.matches(value)}){cell.fill=rule.color}
             if owner.state.flags.contains(k){cell.fill="FFCD82"}
-            paint(b,value,cell,area.overlaps(m),false)
+            paint(b,value,cell,area.overlaps(m),false,Indicator(owner.sheet,owner.calc,row,column,value))
             if cell.note != nil{
                 let mark=NSBezierPath();mark.move(to:NSPoint(x:b.maxX-10,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY));mark.line(to:NSPoint(x:b.maxX,y:b.minY+10));mark.close()
                 NSColor.systemOrange.setFill();mark.fill()

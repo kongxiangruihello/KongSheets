@@ -47,3 +47,31 @@ final class AnalysisTests:XCTestCase{
         }
     }
 }
+extension AnalysisTests{
+    func testTemplates()throws{
+        var grade=Templates.make(0),attendance=Templates.make(1),grant=Templates.make(2)
+        grade.sheets[0].set("D2",Cell("80"));grade.sheets[0].set("E2",Cell("90"))
+        XCTAssertEqual(Calculator(grade,0).display("F2"),"86")
+        XCTAssertEqual(Calculator(grade,0).display("G3"),"")
+        attendance.sheets[0].set("C2",Cell("迟到"));attendance.sheets[0].set("D2",Cell("请假"))
+        XCTAssertEqual(Calculator(attendance,0).display("W2"),"0.5")
+        grant.sheets[0].set("E2",Cell("5000"));grant.sheets[0].set("F3",Cell("600"))
+        XCTAssertEqual(Calculator(grant,0).display("G3"),"4400")
+        var b=Book();b.sheets=[grade,attendance,grant,Templates.make(3)].map{$0.sheets[0]}
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("templates.xlsx")
+        try b.write(url)
+    }
+    func testRefresh()throws{
+        let s=sample(),t=Records(s,Calculator(s))
+        var b=Book()
+        b.sheets=[s,try t.pivot([0],column:1,measure:2,mode:0)]
+        b.rename(0,to:"二班")
+        b.sheets[0].set("C2",Cell("65"))
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("refresh.xlsx")
+        try b.write(url)
+        let file=try Book.read(url)
+        XCTAssertEqual(try file.sheets[1].pivotSource?.refresh(file).cells["D4"]?.raw,"406")
+        b.sheets[0].set("C1",Cell("更名"))
+        XCTAssertThrowsError(try b.sheets[1].pivotSource?.refresh(b))
+    }
+}
