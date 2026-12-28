@@ -1,4 +1,6 @@
-# KongSheets 1.4.0
+# KongSheets 1.4.1
+
+<img src="scripts/Icon.png" width="128" alt="KongSheets 1.4.1 蓝色表格与铅笔图标">
 
 1.0.1 修复单元格换行显示。编辑时按 ⌥ Return 在格内换行，按 Return 确认。多行内容自动撑高行，已有行高作为下限。
 KongOffice 的原生 macOS 15+ 基础电子表格，支持 Apple 芯片和 Intel。单窗口，多工作簿标签页。双击或按回车原位编辑，用鼠标拖选多格，底部显示合计与平均值。工作表在左下角切换。

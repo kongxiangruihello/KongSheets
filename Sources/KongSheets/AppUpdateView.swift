@@ -38,8 +38,8 @@ struct AppUpdateView: View {
     static let shared = AppUpdateWindow()
     private var window: NSWindow?
     private lazy var controller: AppUpdateController = {
-        let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.4.0"
-        return AppUpdateController(current:AppUpdateVersion(version) ?? AppUpdateVersion("1.4.0")!)
+        let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.4.1"
+        return AppUpdateController(current:AppUpdateVersion(version) ?? AppUpdateVersion("1.4.1")!)
     }()
     func show() {
         if window == nil {

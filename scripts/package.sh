@@ -1,5 +1,5 @@
 set -euo pipefail
-version=1.4.0
+version=1.4.1
 app=stage/KongSheets.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" AppIcon.iconset
 swift scripts/icon.swift
@@ -9,6 +9,12 @@ for n in 16 32 128 256 512; do
   sips -z "$((n*2))" "$((n*2))" icon.png --out "$file@2x.png"
 done
 iconutil -c icns AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+iconutil -c iconset "$app/Contents/Resources/AppIcon.icns" -o checked.iconset
+for n in 16 32 128 256 512; do
+  test -s "checked.iconset/icon_${n}x${n}.png"
+  test -s "checked.iconset/icon_${n}x${n}@2x.png"
+done
+echo "Verified ten AppIcon sizes"
 for cpu in arm64 x86_64; do
   swift build -c release --arch "$cpu" --product KongSheets
   swift build -c release --arch "$cpu" --product KongSheetsUpdater
@@ -34,7 +40,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleVersion</key><string>16</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
@@ -62,6 +68,7 @@ installed="$(find expanded -type d -name KongSheets.app -print -quit)"
 test -n "$installed"
 codesign --verify --strict --verbose "$installed"
 cmp "$bin" "$installed/Contents/MacOS/KongSheets"
+cmp "$app/Contents/Resources/AppIcon.icns" "$installed/Contents/Resources/AppIcon.icns"
 test "$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")" = "$version"
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   test ! -e /Applications/KongSheets.app
