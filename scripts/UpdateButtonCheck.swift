@@ -25,7 +25,7 @@ extension AppUpdateWindow {
         editor.formula.stringValue="升级前的内容"
         editor.commit()
         precondition(editor.dirty)
-        controller=AppUpdateController(current:AppUpdateVersion("1.7.1")!,transport:FixtureTransport(file:source))
+        controller=AppUpdateController(current:AppUpdateVersion("1.8.0")!,transport:FixtureTransport(file:source))
         show()
         for _ in 0..<100 where !controller.canDownload { try await Task.sleep(nanoseconds:100_000_000) }
         guard controller.canDownload else { fatalError(controller.message) }

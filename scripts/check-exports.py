@@ -19,6 +19,16 @@ workbook = load_workbook(base / 'plots.xlsx')
 sheet = workbook.active
 assert sheet['C3'].value == '=B3-2'
 assert len(sheet._charts) == 11, len(sheet._charts)
+c=sheet._charts[0]
+assert c.y_axis.scaling.min==0 and c.y_axis.scaling.max==100 and c.y_axis.majorUnit==20
+assert c.series[0].graphicalProperties.solidFill.srgbClr=="8E295C"
+assert c.series[1].graphicalProperties.solidFill.srgbClr=="156288"
+assert "#8E295C" in (base/"plot0.svg").read_text()
+academic=load_workbook(base/"academic.xlsx")
+pareto,ecdf=academic.worksheets
+assert len(pareto._charts[0]._charts)==2 and pareto["C5"].value==100
+assert ecdf._charts[0].scatterStyle=="line" and ecdf["B9"].value==100
+print("Verified XLSX axes, custom series colors, Pareto and cumulative distribution charts")
 assert len(sheet._charts[8]._charts) == 2
 assert '$B$2:$B$5' in sheet._charts[0].series[0].val.numRef.f
 assert sheet._charts[9].grouping=='stacked' and sheet._charts[10].grouping=='percentStacked'

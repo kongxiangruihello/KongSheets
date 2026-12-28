@@ -12,7 +12,7 @@ final class PlotArt {
     let plot:Plot,data:PlotData,w:Double,h:Double,vector:Bool
     private var svg=""
     private let dark="17332F",muted="536963",rule="D8E2DE"
-    private var palette:[String]{plot.theme.colors}
+    private lazy var palette=plot.colors
     init(_ p:Plot,_ d:PlotData,svg:Bool=false){
         plot=p;data=d;vector=svg
         let scale=min(p.width/720,p.height/430)
@@ -149,13 +149,14 @@ final class PlotArt {
             }
         }
         if let fit=fit{vs += [fit.prediction(fit.low),fit.prediction(fit.high)]}
-        let lo=min(0,vs.min() ?? 0)
-        var hi=max(0,vs.max() ?? 0)
+        let lo=plot.valueScale?.lower ?? min(0,vs.min() ?? 0)
+        var hi=plot.valueScale?.upper ?? max(0,vs.max() ?? 0)
         if k == .percent{hi=100}
         if hi==lo{hi=1}
         let axis=horizontal ? dx:dy
         func scaled(_ v:Double)->Double{(v-lo)/(hi-lo)*axis}
-        let base=horizontal ? left+scaled(0):bottom-scaled(0)
+        let zero=min(hi,max(0,lo))
+        let base=horizontal ? left+scaled(zero):bottom-scaled(zero)
         let step=(horizontal ? dy:dx)/Double(count)
         var xs=[Double](),xmin=0.0,xmax=1.0
         if scatter{
@@ -163,8 +164,9 @@ final class PlotArt {
             xmin=xs.min()!;xmax=xs.max()!
             if xmin==xmax{let pad=max(1,abs(xmin)*0.1);xmin-=pad;xmax+=pad}
         }
-        for i in 0...4{
-            let fraction=Double(i)/4,n=lo+(hi-lo)*fraction
+        let divisions=plot.valueScale?.divisions ?? 4
+        for i in 0...divisions{
+            let fraction=Double(i)/Double(divisions),n=lo+(hi-lo)*fraction
             if horizontal{
                 let x=left+dx*fraction
                 if plot.hideGrid != true{path([Point(x:x,y:top),Point(x:x,y:bottom)],rule)}
@@ -173,9 +175,13 @@ final class PlotArt {
                 let y=bottom-dy*fraction
                 if plot.hideGrid != true{path([Point(x:left,y:y),Point(x:right,y:y)],rule)}
                 text(tick(n)+(k == .percent ? "%":""),left-12,y,13,1,77)
-                if scatter{text(tick(xmin+(xmax-xmin)*fraction),left+dx*fraction,bottom+20)}
+
             }
         }
+        if scatter{for i in 0...4{
+            let f=Double(i)/4
+            text(tick(xmin+(xmax-xmin)*f),left+dx*f,bottom+20)
+        }}
         if horizontal{path([Point(x:base,y:top),Point(x:base,y:bottom)],muted)}
         else{path([Point(x:left,y:base),Point(x:right,y:base)],muted)}
         let every=max(1,Int(ceil((horizontal ? 18:64)/step)))
@@ -234,8 +240,8 @@ final class PlotArt {
                     let shape=[Point(x:pts[0].x,y:base)]+pts+[Point(x:pts.last!.x,y:base)]
                     path(shape,color,fill:true,alpha:0.22)
                 }
-                if !scatter{path(pts,color,2.6)}
-                if scatter || count<45{for p in pts{dot(p,4.0,color)}}
+                if !scatter || plot.connectScatter==true{path(pts,color,2.6)}
+                if (scatter && plot.connectScatter != true) || (!scatter && count<45){for p in pts{dot(p,4.0,color)}}
             }
             if plot.labels && count*series<=50{
                 for (i,p) in pts.enumerated(){

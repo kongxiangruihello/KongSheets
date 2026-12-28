@@ -22,6 +22,9 @@ public enum Palette:String,Codable,CaseIterable {
 public struct Plot:Codable,Equatable {
     public var id=UUID(),title:String,kind:PlotKind,source:Span
     public var histogram:Bool?
+    public var valueScale:ChartScale?
+    public var customColors:[Int:String]?
+    public var connectScatter:Bool?
     public var xTitle:String?,yTitle:String?,trend:Bool?,hideGrid:Bool?
     public var legendTop:Bool?
     public var theme=Palette.jade,legend=true,labels=false,header=true
@@ -30,6 +33,12 @@ public struct Plot:Codable,Equatable {
         self.source=source;self.kind=kind;self.title=title
     }
     public func validate()throws{
+        try valueScale?.validate()
+        if valueScale != nil && (kind.round || kind == .radar || kind == .percent){throw Failure("此图表类型使用自动刻度。")}
+        if let customColors{
+            let valid=colors
+            guard customColors.allSatisfy({valid.indices.contains($0.key) && valid[$0.key]==$0.value}) else{throw Failure("请输入六位十六进制颜色。")}
+        }
         let a=source
         guard a.top>=0,a.bottom>=a.top,a.bottom<100000,a.left>=0,a.right>=a.left,a.right<256,
               a.bottom-a.top<2001,a.right-a.left<=8,(360...1800).contains(width),(260...1200).contains(height),
@@ -76,6 +85,7 @@ public struct Plot:Codable,Equatable {
         if kind.round && values[0].reduce(0,+)<=0{throw Failure("总量必须大于零。")}
         let result=PlotData(keys:keys,series:series,values:values)
         if trend==true && kind.supportsTrend && result.fit(kind)==nil{throw Failure("趋势线需要至少两个不同的 X 值。")}
+        try validateScale(result)
         return result
     }
 }

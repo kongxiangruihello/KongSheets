@@ -10,14 +10,24 @@ extension Editor{
         grid.select(0,0);grid.select(4,2,true)
         insertPlot(.combo)
         guard let id=selectedPlot,let view=plotViews[id] else{throw Failure("create plot")}
-        let form=ChartEditor(view.plot)
+        let form=ChartEditor(view.plot,calc)
         let body=form.panel.contentView!
         body.layoutSubtreeIfNeeded()
-        guard body.subviews.count==21,body.subviews.allSatisfy({body.bounds.insetBy(dx:14,dy:12).contains($0.frame)}),
+        guard body.subviews.count>=30,body.subviews.allSatisfy({body.bounds.insetBy(dx:14,dy:12).contains($0.frame)}),
               !form.trend.isEnabled else{throw Failure("Chart editor bounds")}
         for control in body.subviews.compactMap({$0 as? NSButton}) where !(control is NSPopUpButton){
             guard control.frame.width>=control.intrinsicContentSize.width else{throw Failure("Clipped button "+control.title)}
         }
+        form.lo.stringValue="0";form.hi.stringValue="100";form.step.stringValue="20"
+        form.hex.stringValue="#8E295C"
+        form.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:form.hex))
+        guard let (draft,preview)=form.preview.artwork,draft.colors[0]=="8E295C",draft.valueScale?.divisions==5,
+              view.plot.customColors==nil,PlotArt(draft,preview,svg:true).render().contains("#8E295C") else{throw Failure("live preview")}
+        form.hi.stringValue="20";form.sync()
+        guard !form.apply.isEnabled,form.preview.artwork==nil else{throw Failure("bad axis accepted")}
+        form.hi.stringValue="100";form.sync()
+        guard form.apply.isEnabled else{throw Failure("valid axis rejected")}
+        print("Verified preview isolation, custom series colors, scale and validation")
         form.kind.selectItem(withTitle:PlotKind.scatter.rawValue);form.sync()
         guard form.trend.isEnabled,form.x.isEnabled else{throw Failure("scatter chart controls")}
         form.kind.selectItem(withTitle:PlotKind.pie.rawValue);form.sync()
@@ -35,6 +45,7 @@ extension Editor{
             var p=view.plot;p.kind=kind;p.theme=Palette.allCases[i%Palette.allCases.count]
             p.title=kind.rawValue+" · 教学统计";p.labels=true
             p.source=Span(0,0,4,kind.round ? 1:2)
+            if kind == .column{p.valueScale=try ChartScale(0,100,20);p.customColors=[0:"8E295C",1:"156288"]}
             if kind == .scatter{p.trend=true;p.xTitle="年份";p.yTitle="人数";p.legendTop=true}
             p.x=120;p.y=50+Double(i)*400
             var copy=p;copy.id=UUID();plots.append(copy)
@@ -56,6 +67,10 @@ extension Editor{
         let url=folder.appendingPathComponent("plots.xlsx")
         try b.write(url)
         guard try Book.read(url).sheets[0].charts==plots else{throw Failure("chart persistence")}
+        var reports=Book()
+        let source=Records(book.sheets[0],calc)
+        reports.sheets=[try source.statisticalChart(0,cumulative:false),try source.statisticalChart(1,cumulative:true)]
+        try reports.write(folder.appendingPathComponent("academic.xlsx"))
         print("Chart checks: 11 types, trendline, sparklines, automatic recalculation, 33 graphics, DOCX/PPTX snapshots, XLSX round trip")
     }
 }

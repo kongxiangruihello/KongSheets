@@ -24,17 +24,23 @@ extension Plot {
             case .pie:tag="pieChart"
             case .ring:tag="doughnutChart"
             case .area:tag="areaChart";props="<c:grouping val='standard'/>"
-            case .scatter:tag="scatterChart";props="<c:scatterStyle val='marker'/>"
+            case .scatter:tag="scatterChart";props=connectScatter==true ? "<c:scatterStyle val='line'/>":"<c:scatterStyle val='marker'/>"
             case .radar:tag="radarChart";props="<c:radarStyle val='marker'/>"
             }
             var out="<c:\(tag)>"+props+"<c:varyColors val='\(k.round ? 1:0)'/>"
             for c in columns{
-                let j=c-first,color=theme.colors[j%8]
+                let j=c-first,color=colors[j%8]
                 out+="<c:ser><c:idx val='\(j)'/><c:order val='\(j)'/><c:tx><c:v>\(xml(data?.series[j] ?? col(c)))</c:v></c:tx>"
                 let fill="<a:solidFill><a:srgbClr val='\(color)'/></a:solidFill>"
                 if k == .line || k == .radar{out+="<c:spPr><a:ln w='25400'>\(fill)</a:ln></c:spPr>"}
+                else if k == .scatter && connectScatter==true{out+="<c:spPr><a:ln w='25400'>\(fill)</a:ln></c:spPr><c:marker><c:symbol val='none'/></c:marker>"}
                 else if k == .scatter{out+="<c:marker><c:symbol val='circle'/><c:size val='6'/><c:spPr>\(fill)</c:spPr></c:marker>"}
                 else if !k.round{out+="<c:spPr>\(fill)</c:spPr>"}
+                if k.round,let data{
+                    for i in data.keys.indices{
+                        out+="<c:dPt><c:idx val='\(i)'/><c:spPr><a:solidFill><a:srgbClr val='\(colors[i%8])'/></a:solidFill></c:spPr></c:dPt>"
+                    }
+                }
                 if j==0 && trend==true && kind.supportsTrend{
                     out+="<c:trendline><c:trendlineType val='linear'/><c:dispRSqr val='1'/><c:dispEq val='1'/></c:trendline>"
                 }
@@ -63,7 +69,9 @@ extension Plot {
                 let caption=(side=="b" ? xTitle:yTitle) ?? ""
                 var extras=axis==1 && hideGrid != true ? "<c:majorGridlines/>":""
                 if !caption.isEmpty{extras+="<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>\(xml(caption))</a:t></a:r></a:p></c:rich></c:tx></c:title>"}
-                chart+="<c:\(tag)><c:axId val='\(101+axis)'/><c:scaling><c:orientation val='minMax'/></c:scaling><c:axPos val='\(side)'/>\(extras)<c:crossAx val='\(102-axis)'/><c:crosses val='autoZero'/></c:\(tag)>"
+                let bounds=axis==1 ? valueScale.map{"<c:max val='\($0.upper)'/><c:min val='\($0.lower)'/>"} ?? "":""
+                let ticks=axis==1 ? valueScale.map{"<c:majorUnit val='\($0.interval)'/>"} ?? "":""
+                chart+="<c:\(tag)><c:axId val='\(101+axis)'/><c:scaling><c:orientation val='minMax'/>\(bounds)</c:scaling><c:axPos val='\(side)'/>\(extras)<c:crossAx val='\(102-axis)'/><c:crosses val='autoZero'/>\(ticks)</c:\(tag)>"
             }
         }
         chart+="</c:plotArea>"

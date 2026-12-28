@@ -153,10 +153,10 @@ final class PlotView:NSView,NSTextFieldDelegate {
 }
 
 extension Editor {
-    static let plotCommands=["编辑标题","类型、范围与配色…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表","导出四倍高清 PNG…","线性回归报告…","在 KongWriter 中打开","在 KongSlides 中打开"]
+    static let plotCommands=["编辑标题","图表属性与实时预览…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表","导出四倍高清 PNG…","线性回归报告…","在 KongWriter 中打开","在 KongSlides 中打开"]
     func plotMenu()->Choices{
         let kinds=PlotKind.allCases
-        return Choices("图表",kinds.map{$0.rawValue}+["插入迷你图…","删除选区迷你图","定位下一张图表","隐藏或显示图表"]+Self.plotCommands){[weak self] i in
+        return Choices("图表",kinds.map{$0.rawValue}+["插入迷你图…","删除选区迷你图","定位下一张图表","隐藏或显示图表","帕累托图（分类列）","经验累积分布图（数值列）"]+Self.plotCommands){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid);e.commit()
             if i<kinds.count{e.insertPlot(kinds[i])}
@@ -164,7 +164,13 @@ extension Editor {
             else if i==kinds.count+1{e.sparkline(true)}
             else if i==kinds.count+2{e.nextPlot()}
             else if i==kinds.count+3{e.hidePlots.toggle();e.syncPlots()}
-            else{e.plotAction(i-kinds.count-4)}
+            else if i<kinds.count+6{
+                do{
+                    let hidden=e.state.hidden.union(e.sheet.geometry.hiddenRows)
+                    let result=try e.records.statisticalChart(e.grid.c,cumulative:i==kinds.count+5,hidden:hidden)
+                    e.appendReport(result)
+                }catch{_=alert("无法生成统计图",error.localizedDescription)}
+            }else{e.plotAction(i-kinds.count-6)}
         }
     }
     func focusPlot(_ id:UUID?){
@@ -237,23 +243,8 @@ extension Editor {
         }
     }
     func configure(_ original:Plot){
-        var p=original
-        let form=ChartEditor(original)
-        guard form.run() else{return}
-        let range=form.range,name=form.title,kind=form.kind,colors=form.palette
-        let xTitle=form.x,yTitle=form.y,header=form.header,legend=form.legend,labels=form.labels
-        let trend=form.trend,grid=form.grid,above=form.above
-        let pair=range.stringValue.uppercased().replacingOccurrences(of:"$",with:"").components(separatedBy:":")
-        guard pair.count==2,let (r,c)=pos(pair[0]),let (y,x)=pos(pair[1]) else{_=alert("数据范围无效");return}
-        p.source=Span(r,c,y,x);p.kind=PlotKind.allCases[kind.indexOfSelectedItem];p.theme=Palette.allCases[colors.indexOfSelectedItem]
-        p.title=String(name.stringValue.prefix(200));p.header=header.state == .on;p.legend=legend.state == .on;p.labels=labels.state == .on
-        let axes = !p.kind.round && p.kind != .radar
-        p.xTitle=axes && !xTitle.stringValue.isEmpty ? String(xTitle.stringValue.prefix(60)):nil
-        p.yTitle=axes && !yTitle.stringValue.isEmpty ? String(yTitle.stringValue.prefix(60)):nil
-        p.trend=p.kind.supportsTrend && trend.state == .on ? true:nil
-        p.hideGrid=axes && grid.state == .off ? true:nil
-        p.legendTop=axes && p.legend && above.state == .on ? true:nil
-        do{_=try p.data(calc);putPlot(p)}catch{_=alert(error.localizedDescription)}
+        let form=ChartEditor(original,calc)
+        if let updated=form.run(){putPlot(updated)}
     }
 }
 
