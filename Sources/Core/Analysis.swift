@@ -200,9 +200,9 @@ public struct PivotSource:Codable,Equatable{
     }
 }
 
-private let lookupToken=try! NSRegularExpression(pattern:#"(?i)"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\d_.])(_xlfn\.)?(XLOOKUP)(?=\s*\()"#)
+private let lookupToken=try! NSRegularExpression(pattern:#"(?i)"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\d_.])(_xlfn\.)?(XLOOKUP|ACOT|ACOTH|COT|COTH|SEC|SECH|CSC|CSCH|COMBINA|PERMUTATIONA|RANK\.AVG)(?=\s*\()"#)
 func lookupXML(_ formula:String,writing:Bool)->String{
-    guard formula.localizedCaseInsensitiveContains("XLOOKUP") else{return formula}
+    guard formula.contains("(") else{return formula}
     let s=NSMutableString(string:formula)
     for m in lookupToken.matches(in:formula,range:NSRange(location:0,length:s.length)).reversed() where m.range(at:2).location != NSNotFound{
         if writing && m.range(at:1).location==NSNotFound{s.insert("_xlfn.",at:m.range.location)}

@@ -63,6 +63,47 @@ public enum Functions {
         "SUMIFS": "求和区域, 条件区域, 条件, …",
         "AVERAGEIFS": "平均区域, 条件区域, 条件, …"
 ]
+    static let statistical:[String:String]=[
+        "ASINH":"反双曲正弦",
+        "ACOSH":"反双曲余弦",
+        "ATANH":"反双曲正切",
+        "ATAN2":"横坐标, 纵坐标 · 极角",
+        "COT":"余切",
+        "SEC":"正割",
+        "CSC":"余割",
+        "COTH":"双曲余切",
+        "SECH":"双曲正割",
+        "CSCH":"双曲余割",
+        "ACOT":"反余切",
+        "ACOTH":"反双曲余切",
+        "SQRTPI":"与 π 乘积的平方根",
+        "FACTDOUBLE":"双阶乘",
+        "COMBINA":"可重复组合数",
+        "PERMUTATIONA":"可重复排列数",
+        "MROUND":"数值, 倍数 · 就近舍入",
+        "CEILING":"向上取整到倍数",
+        "FLOOR":"向下取整到倍数",
+        "ISEVEN":"是否偶数",
+        "ISODD":"是否奇数",
+        "DELTA":"两数相等时返回 1",
+        "GESTEP":"达到阈值时返回 1",
+        "STANDARDIZE":"值, 均值, 标准差 · 标准分",
+        "MODE":"众数",
+        "PEARSON":"皮尔逊相关系数",
+        "FORECAST":"预测值, 因变量, 自变量 · 线性预测",
+        "TRIMMEAN":"数列, 剔除比例 · 截尾平均",
+        "FISHER":"费舍尔变换",
+        "FISHERINV":"费舍尔逆变换",
+        "RANK.AVG":"数值, 区域, [升序] · 并列平均排名",
+        "PMT":"利率, 期数, 现值, [终值], [期初付款]",
+        "PV":"利率, 期数, 付款额, [终值], [期初付款]",
+        "FV":"利率, 期数, 付款额, [现值], [期初付款]",
+        "NPV":"折现率, 现金流… · 净现值",
+        "SLN":"原值, 残值, 年限 · 直线折旧",
+        "SYD":"原值, 残值, 年限, 期数 · 年数总和折旧",
+        "EFFECT":"名义年利率, 年计息次数 · 实际年利率",
+        "NOMINAL":"实际年利率, 年计息次数 · 名义年利率",
+    ]
     public static let help:[String:String]=[
         "SUM":"数值或区域… · 求和","PRODUCT":"数值或区域… · 连乘","COUNT":"数值或区域… · 数值个数",
         "COUNTA":"区域… · 非空个数","COUNTBLANK":"区域 · 空白个数","MIN":"数值或区域… · 最小值","MAX":"数值或区域… · 最大值",
@@ -78,11 +119,12 @@ public enum Functions {
         "XLOOKUP":"查找值, 查找范围, 返回范围, [未找到], [0 精确 / -1 较小 / 1 较大], [1 正向 / -1 反向]",
         "INDEX":"区域, 行号, [列号]","MATCH":"查找值, 单行或单列, 0 · 精确匹配","VLOOKUP":"查找值, 区域, 列号, [FALSE 精确 / TRUE 升序近似]",
         "HLOOKUP":"查找值, 区域, 行号, [FALSE 精确 / TRUE 升序近似]","ISBLANK":"单元格 · 是否空白","ISNUMBER":"值 · 是否为数字","ISTEXT":"值 · 是否为文本"
-    ].merging(additional){a,_ in a}
+    ].merging(additional){a,_ in a}.merging(statistical){a,_ in a}
     public static let errors=["#NAME?":"函数名或引用名称无法识别","#VALUE!":"请检查参数、引号和括号","#NUM!":"数值超出范围","#REF!":"引用的工作表或单元格无效","#DIV/0!":"除数为零或没有可平均的数值","#CYCLE!":"出现循环引用，请检查引用链","#N/A":"未找到匹配项","#LIMIT!":"计算范围或嵌套层数超限","#MODE!":"请检查查找模式，近似查找要求首行或首列按升序排列"]
     static func run(_ name:String,_ a:[Value])throws->Value {
         let invalid=Failure("#VALUE!"),num=Failure("#NUM!"),zero=Failure("#DIV/0!")
         guard help[name] != nil else{throw Failure("#NAME?")}
+        if statistical[name] != nil{return try statistics(name,a)}
         if additional[name] != nil{return try more(name,a)}
         if name=="PI"{guard a.isEmpty else{throw invalid};return .num(Double.pi)}
         guard let first=a.first else{throw invalid}
