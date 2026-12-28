@@ -2,31 +2,31 @@ import AppKit
 import Core
 
 final class TableViewState {
-    var filters=[RowFilter]()
+    var filters=[RowFilter](),matchAny=false,search=""
     var hidden=Set<Int>(),flags=Set<String>()
     var filtering=false,last=0,right=0
     var summary=label("",12)
     var row:NSStackView?
-    func reset(){filters=[];hidden=[];flags=[];filtering=false;last=0;right=0}
+    func reset(){matchAny=false;search="";filters=[];hidden=[];flags=[];filtering=false;last=0;right=0}
 }
 extension Editor {
     var records:Records{Records(sheet,calc)}
     func dataMenu()->Choices{
-        Choices("数据",["升序排列","降序排列","多条件排序…","表头筛选…","清除所有筛选","下拉列表…","数字范围验证…","条件格式…","清除选区规则","查找重复项…","删除重复记录…","文本分列…","检查空白及异常…","分类汇总…","清除检查标记","管理条件格式与验证…","从选区提取下拉选项…","解锁选区","锁定选区","保护或解除工作表保护…"]){[weak self] i in
+        Choices("数据",["升序排列","降序排列","多条件排序…","表头筛选…","清除所有筛选","下拉列表…","数字范围验证…","条件格式…","清除选区规则","查找重复项…","删除重复记录…","文本分列…","检查空白及异常…","分类汇总…","清除检查标记","管理条件格式与验证…","从选区提取下拉选项…","解锁选区","锁定选区","保护或解除工作表保护…","组合筛选与搜索…","按所选列一键去重到新表","异常值标记与条件格式…"]){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid)
             e.performData(i)
         }
     }
     func filterBar()->NSStackView{
-        let bar=stack([state.summary,Button("增加筛选"){[weak self] in self?.performData(3)},Button("显示全部"){[weak self] in self?.performData(4)}])
+        let bar=stack([state.summary,Button("组合筛选"){[weak self] in self?.performData(20)},Button("显示全部"){[weak self] in self?.performData(4)}])
         state.summary.textColor=green;bar.isHidden=true;state.row=bar;return bar
     }
     func updateFilter(){
         if state.filtering{
             let t=records
             state.last=t.last;state.right=t.right
-            state.hidden=t.filtered(state.filters)
+            state.hidden=t.filtered(state.filters,any:state.matchAny,search:state.search)
             if state.hidden.contains(grid.r) || state.hidden.contains(grid.y){grid.r=0;grid.y=0}
         }else{state.hidden=[]}
         state.row?.isHidden = !state.filtering && state.flags.isEmpty
@@ -35,7 +35,7 @@ extension Editor {
         if state.filtering{
             var stats=Stats()
             for row in 1..<(state.last+1) where !state.hidden.contains(row){stats.add(calc.display(address(row,grid.c)))}
-            let fields=state.filters.map{col($0.column)}.joined(separator:"、")
+            let fields=state.filters.map{col($0.column)}.joined(separator:state.matchAny ? "或":"且")+(state.search.isEmpty ? "":" · 搜索 "+String(state.search.prefix(10)))
             state.summary.stringValue="筛选 \(fields)   \(stats.rows) / \(state.last) 行    \(col(grid.c)) 列合计 \(number(stats.sum))    平均 \(stats.average)"
         }else if !state.flags.isEmpty{state.summary.stringValue="标记了 \(state.flags.count) 个单元格，橙色底纹仅供检查"}
     }
@@ -50,7 +50,18 @@ extension Editor {
     func dialog(_ title:String,_ message:String,_ views:[NSView],_ action:String="确定",extra:String?=nil)->Int{
         let a=NSAlert();a.messageText=title;a.informativeText=message
         let body=stack(views,true);body.frame=NSRect(origin:.zero,size:body.fittingSize)
-        a.accessoryView=body;a.addButton(withTitle:action);a.addButton(withTitle:"取消")
+        let size=body.fittingSize
+        let width=max(320,size.width+36)
+        let inset=NSView(frame:NSRect(x:0,y:0,width:width,height:size.height+16))
+        body.frame.origin=NSPoint(x:18,y:8)
+        inset.addSubview(body)
+        if size.height>370{
+            let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:width+18,height:370))
+            scroll.hasVerticalScroller=true;scroll.documentView=inset
+            inset.scroll(NSPoint(x:0,y:inset.frame.height-370))
+            a.accessoryView=scroll
+        }else{a.accessoryView=inset}
+        a.addButton(withTitle:action);a.addButton(withTitle:"取消")
         if let text=extra{a.addButton(withTitle:text)}
         return a.runModal().rawValue-1000
     }
@@ -66,7 +77,7 @@ extension Editor {
         let column=popup(labels,c),old=state.filters.first{$0.column==c}
         let type=popup(RowFilter.names,old?.mode ?? 0),term=entry("关键词、数字或 yyyy-MM-dd")
         term.stringValue=old?.term ?? ""
-        let answer=dialog("表头筛选","第一行为表头。不同列的条件同时生效，筛选只改变当前视图。",[stack([label("列"),column]),stack([label("条件"),type]),term],"应用",extra:"清除此列")
+        let answer=dialog("表头筛选","本次设置将替换该列条件。当前组合方式为"+(state.matchAny ? "任一满足。":"全部满足。"),[stack([label("列"),column]),stack([label("条件"),type]),term],"应用",extra:"清除此列")
         guard answer != 1 else{return}
         let k=column.indexOfSelectedItem
         var fs=state.filters.filter{$0.column != k}
@@ -77,6 +88,7 @@ extension Editor {
     }
     func performData(_ action:Int){
         window.makeFirstResponder(grid);commit()
+        if action>=20{do{try advancedData(action)}catch{_=alert("操作未完成",error.localizedDescription)};return}
         if action>=15{do{try manageData(action)}catch{_=alert("操作未完成",error.localizedDescription)};return}
         if action==3{showFilter(grid.c);return}
         if action==14{state.flags=[];updateFilter();showStatistics();grid.needsDisplay=true;return}

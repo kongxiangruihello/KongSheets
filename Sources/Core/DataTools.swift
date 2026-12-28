@@ -72,17 +72,20 @@ public struct Records {
         }
     }
     public func value(_ r:Int,_ c:Int)->String{calc.display(address(r,c))}
-    public func filtered(_ filters:[RowFilter])->Set<Int>{
+    public func filtered(_ filters:[RowFilter],any:Bool=false,search:String="")->Set<Int>{
         var hidden=Set<Int>()
-        guard !filters.isEmpty,last>0 else{return hidden}
+        let term=search.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard (!filters.isEmpty || !term.isEmpty),last>0 else{return hidden}
         for row in 1...last{
-            for f in filters{
+            func accepts(_ f:RowFilter)->Bool{
                 var v=value(row,f.column)
                 if (8...10).contains(f.mode),Double(v) != nil{
                     var date=Cell();date.kind=14;v=date.formatted(v)
                 }
-                if !f.includes(v){hidden.insert(row);break}
+                return f.includes(v)
             }
+            let matches=filters.isEmpty || (any ? filters.contains(where:accepts):filters.allSatisfy(accepts))
+            if !matches || (!term.isEmpty && !(0...right).contains(where:{value(row,$0).localizedCaseInsensitiveContains(term)})){hidden.insert(row)}
         }
         return hidden
     }

@@ -10,6 +10,19 @@ extension Editor{
         grid.select(0,0);grid.select(4,2,true)
         insertPlot(.combo)
         guard let id=selectedPlot,let view=plotViews[id] else{throw Failure("create plot")}
+        let form=ChartEditor(view.plot)
+        let body=form.panel.contentView!
+        body.layoutSubtreeIfNeeded()
+        guard body.subviews.count==21,body.subviews.allSatisfy({body.bounds.insetBy(dx:14,dy:12).contains($0.frame)}),
+              !form.trend.isEnabled else{throw Failure("Chart editor bounds")}
+        for control in body.subviews.compactMap({$0 as? NSButton}) where !(control is NSPopUpButton){
+            guard control.frame.width>=control.intrinsicContentSize.width else{throw Failure("Clipped button "+control.title)}
+        }
+        form.kind.selectItem(withTitle:PlotKind.scatter.rawValue);form.sync()
+        guard form.trend.isEnabled,form.x.isEnabled else{throw Failure("scatter chart controls")}
+        form.kind.selectItem(withTitle:PlotKind.pie.rawValue);form.sync()
+        guard !form.trend.isEnabled,!form.y.isEnabled else{throw Failure("pie chart controls")}
+        print("Verified chart editor margins, checkbox widths and chart type controls")
         let path=ProcessInfo.processInfo.environment["RUNNER_TEMP"] ?? FileManager.default.temporaryDirectory.path
         let folder=URL(fileURLWithPath:path).appendingPathComponent("KongSheets-smoke")
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)

@@ -238,20 +238,11 @@ extension Editor {
     }
     func configure(_ original:Plot){
         var p=original
-        let kind=popup(PlotKind.allCases.map{$0.rawValue},PlotKind.allCases.firstIndex(of:p.kind)!)
-        let colors=popup(Palette.allCases.map{$0.rawValue},Palette.allCases.firstIndex(of:p.theme)!)
-        let name=entry("标题"),range=entry("例如 A1:C8")
-        name.stringValue=p.title;range.stringValue=p.source.ref
-        func toggle(_ t:String,_ enabled:Bool)->NSButton{
-            let b=NSButton(checkboxWithTitle:t,target:nil,action:nil);b.state=enabled ? .on:.off;return b
-        }
-        let header=toggle("首行为系列名称",p.header),legend=toggle("显示图例",p.legend),labels=toggle("标注数值",p.labels)
-        let xTitle=entry("横轴名称"),yTitle=entry("纵轴名称")
-        xTitle.stringValue=p.xTitle ?? "";yTitle.stringValue=p.yTitle ?? ""
-        let trend=toggle("首系列线性趋势线及 R²",p.trend==true)
-        let grid=toggle("显示网格线",p.hideGrid != true),above=toggle("图例置顶",p.legendTop==true)
-        let controls=[stack([label("标题"),name]),stack([label("范围"),range]),stack([label("图形"),kind]),stack([label("配色"),colors]),stack([label("横轴"),xTitle]),stack([label("纵轴"),yTitle]),header,stack([legend,labels]),stack([above,grid]),trend]
-        guard dialog("编辑图表","趋势线适用于散点图和折线图。散点图首列为 X，折线图以序号为 X。组合图最后一列用折线。",controls,"应用")==0 else{return}
+        let form=ChartEditor(original)
+        guard form.run() else{return}
+        let range=form.range,name=form.title,kind=form.kind,colors=form.palette
+        let xTitle=form.x,yTitle=form.y,header=form.header,legend=form.legend,labels=form.labels
+        let trend=form.trend,grid=form.grid,above=form.above
         let pair=range.stringValue.uppercased().replacingOccurrences(of:"$",with:"").components(separatedBy:":")
         guard pair.count==2,let (r,c)=pos(pair[0]),let (y,x)=pos(pair[1]) else{_=alert("数据范围无效");return}
         p.source=Span(r,c,y,x);p.kind=PlotKind.allCases[kind.indexOfSelectedItem];p.theme=Palette.allCases[colors.indexOfSelectedItem]
@@ -261,7 +252,7 @@ extension Editor {
         p.yTitle=axes && !yTitle.stringValue.isEmpty ? String(yTitle.stringValue.prefix(60)):nil
         p.trend=p.kind.supportsTrend && trend.state == .on ? true:nil
         p.hideGrid=axes && grid.state == .off ? true:nil
-        p.legendTop=axes && above.state == .on ? true:nil
+        p.legendTop=axes && p.legend && above.state == .on ? true:nil
         do{_=try p.data(calc);putPlot(p)}catch{_=alert(error.localizedDescription)}
     }
 }

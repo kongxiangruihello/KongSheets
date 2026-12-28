@@ -61,10 +61,22 @@ extension Editor{
         guard var source=sheet.pivotSource,let group=source.groups.first,let column=source.column,!source.fields.isEmpty else{throw Failure("请先打开含列字段且可刷新的数据透视表。")}
         let names=source.fields.enumerated().map{col($0.offset)+"  "+String($0.element.prefix(24))}
         let row=popup(names,group),colField=popup(names,column),value=popup(names,source.measure),metric=popup(Records.measures,source.mode)
-        let controls=[stack([label("首要行字段"),row]),stack([label("列字段"),colField]),stack([label("统计列"),value]),stack([label("汇总方式"),metric])]
-        guard dialog("调整透视表 · "+source.name,"保留其他分组字段。重新计算结果将在新表打开，原透视表可用于比较。",controls,"生成对照表")==0 else{return}
-        source.groups[0]=row.indexOfSelectedItem;source.column=colField.indexOfSelectedItem
+        let second=popup(["不使用"]+names,source.groups.count>1 ? source.groups[1]+1:0)
+        let third=popup(["不使用"]+names,source.groups.count>2 ? source.groups[2]+1:0)
+        let swap=Button("交换行列字段"){
+            let a=row.indexOfSelectedItem
+            row.selectItem(at:colField.indexOfSelectedItem);colField.selectItem(at:a)
+        }
+        let controls=[stack([label("首要行字段"),row]),stack([label("第二分组"),second]),stack([label("第三分组"),third]),stack([label("列字段"),colField]),swap,stack([label("统计列"),value]),stack([label("汇总方式"),metric])]
+        let choice=dialog("调整透视表 · "+source.name,"可保留原表进行对照，或更新当前透视表。",controls,"生成对照表",extra:"更新当前表")
+        guard choice==0 || choice==2 else{return}
+        source.groups=[row.indexOfSelectedItem,second.indexOfSelectedItem-1,third.indexOfSelectedItem-1].filter{$0>=0}
+        source.column=colField.indexOfSelectedItem
         source.measure=value.indexOfSelectedItem;source.mode=metric.indexOfSelectedItem
-        appendReport(try source.refresh(book))
+        var result=try source.refresh(book)
+        if choice==0{appendReport(result);return}
+        guard alert("更新当前透视表？","当前表的手动修改会被替换，可撤销。",["取消","更新"])==1 else{return}
+        result.name=sheet.name;result.tabColor=sheet.tabColor
+        state.reset();modify{$0=result};grid.select(0,0)
     }
 }

@@ -26,6 +26,15 @@ extension Editor{
         try book.write(file)
         let read=try Book.read(file)
         guard read.sheets[1].cells["D4"]?.raw=="80",try PrintRenderer.make(read,[0,1,2,3]).document.pageCount==6 else{throw Failure("analysis export")}
+        change(b,0)
+        state.search="期末"
+        applyFilters([try RowFilter(2,4,"80"),try RowFilter(2,6,"90")])
+        guard state.hidden==[1,3,4] else{throw Failure("compound search filter")}
+        state.reset();applyFilters([],enabled:false)
+        grid.select(1,0)
+        try advancedData(21)
+        guard book.sheets.count==2,sheet.cells["C2"]?.raw=="甲",sheet.cells["C3"]?.raw=="乙",book.sheets[0].cells["C5"]?.raw=="100" else{throw Failure("dedup copy")}
+        print("Verified combination search and non-destructive deduplication")
         print("Analysis checks passed: pivot, grade chart, histogram, lookup, indicators and six PDF pages")
     }
 }

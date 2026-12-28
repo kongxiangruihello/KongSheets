@@ -3,7 +3,7 @@ import Core
 
 extension Editor{
     func analysisMenu()->Choices{
-        let m=Choices("分析",["数据透视表…","多条件分类汇总…","刷新当前汇总表","描述性统计…","成绩分布与及格率…","频数直方图…","合并工作表…","重复记录核对与清理…","色阶","数据条","箭头图标集","调整透视字段与统计方式…"]){[weak self] i in
+        let m=Choices("分析",["数据透视表…","多条件分类汇总…","刷新当前汇总表","描述性统计…","成绩分布与及格率…","频数直方图…","合并工作表…","重复记录核对与清理…","色阶","数据条","箭头图标集","调整透视字段与统计方式…","班级成绩对比与自定义分数线…"]){[weak self] i in
             guard let e=self else{return}
             e.window.makeFirstResponder(e.grid);e.commit()
             do{try e.analyze(i)}catch{_=alert("无法完成分析",error.localizedDescription)}
@@ -16,6 +16,7 @@ extension Editor{
         b.sheets.append(s);change(b,b.sheets.count-1);grid.select(0,0)
     }
     func analyze(_ i:Int)throws{
+        if i==12{try compareGrades();return}
         if i==11{try adjustPivot();return}
         if i==2{
             guard let src=sheet.pivotSource else{throw Failure("请打开由未筛选数据生成的透视表或多条件汇总表。")}
