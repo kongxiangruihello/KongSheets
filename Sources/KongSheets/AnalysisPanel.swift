@@ -19,6 +19,9 @@ extension Editor{
         if i==12{try compareGrades();return}
         if i==11{try adjustPivot();return}
         if i==2{
+            if sheet.pivotSource==nil,let p=sheet.charts?.first(where:{$0.statisticalLink != nil}){
+                try statisticalAction(14,p);return
+            }
             guard let src=sheet.pivotSource else{throw Failure("请打开由未筛选数据生成的透视表或多条件汇总表。")}
             var s=try src.refresh(book)
             guard alert("刷新「"+sheet.name+"」？","将从源表重新计算并替换本表，包括手工修改。可撤销。",["取消","刷新"])==1 else{return}

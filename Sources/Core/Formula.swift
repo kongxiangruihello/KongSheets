@@ -331,6 +331,13 @@ extension Book {
         for (i,k,new) in changes{sheets[i].cells[k]?.raw=new}
         let old=sheets[target].name
         for i in sheets.indices where sheets[i].pivotSource?.name==old{sheets[i].pivotSource?.name=name}
+        for i in sheets.indices{
+            guard var charts=sheets[i].charts else{continue}
+            for j in charts.indices where charts[j].statisticalLink?.sheetName==old{
+                charts[j].statisticalLink?.sheetName=name
+            }
+            sheets[i].charts=charts
+        }
         sheets[target].name=name
     }
 }

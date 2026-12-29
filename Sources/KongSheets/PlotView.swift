@@ -153,7 +153,7 @@ final class PlotView:NSView,NSTextFieldDelegate {
 }
 
 extension Editor {
-    static let plotCommands=["编辑标题","图表属性与实时预览…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表","导出四倍高清 PNG…","线性回归报告…","在 KongWriter 中打开","在 KongSlides 中打开"]
+    static let plotCommands=["编辑标题","图表属性与实时预览…","复制图表","复制图表数据","导出 PNG…","导出 SVG…","导出 PDF…","导出 PPTX 课件页…","导出 DOCX 文稿…","删除图表","导出四倍高清 PNG…","线性回归报告…","在 KongWriter 中打开","在 KongSlides 中打开","刷新统计图…","返回源数据","关联已有统计图…","解除统计关联…"]
     func plotMenu()->Choices{
         let kinds=PlotKind.allCases
         return Choices("图表",kinds.map{$0.rawValue}+["插入迷你图…","删除选区迷你图","定位下一张图表","隐藏或显示图表","帕累托图（分类列）","经验累积分布图（数值列）"]+Self.plotCommands){[weak self] i in
@@ -167,8 +167,12 @@ extension Editor {
             else if i<kinds.count+6{
                 do{
                     let hidden=e.state.hidden.union(e.sheet.geometry.hiddenRows)
-                    let result=try e.records.statisticalChart(e.grid.c,cumulative:i==kinds.count+5,hidden:hidden)
+                    let result=try e.records.linkedChart(e.grid.c,cumulative:i==kinds.count+5,hidden:hidden,filtered:e.state.filtering)
                     e.appendReport(result)
+                    if let p=result.charts?.first{
+                        e.hidePlots=false;e.syncPlots();e.focusPlot(p.id)
+                        e.status.stringValue=p.statisticalLink==nil ? "已生成独立快照 · 筛选、隐藏行列或非唯一表头":"已关联源数据 · 右击图表可刷新"
+                    }
                 }catch{_=alert("无法生成统计图",error.localizedDescription)}
             }else{e.plotAction(i-kinds.count-6)}
         }
@@ -227,6 +231,7 @@ extension Editor {
         window.makeFirstResponder(grid);change(b,index)
     }
     func plotAction(_ n:Int){
+        if n>=14,selectedPlot==nil,let plots=sheet.charts,plots.count==1{focusPlot(plots[0].id)}
         guard let id=selectedPlot,let v=plotViews[id],!hidePlots else{_=alert("请先单击图表，或用「定位下一张图表」选择。");return}
         switch n{
         case 0:v.titleEdit()
@@ -239,6 +244,8 @@ extension Editor {
         case 11:
             do{appendReport(try v.plot.regressionReport(calc))}catch{_=alert(error.localizedDescription)}
         case 12,13:v.sendSnapshot(n==13)
+        case 14...17:
+            do{try statisticalAction(n,v.plot)}catch{_=alert("统计图操作未完成",error.localizedDescription)}
         default:break
         }
     }

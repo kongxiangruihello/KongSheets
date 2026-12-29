@@ -21,6 +21,7 @@ public enum Palette:String,Codable,CaseIterable {
 }
 public struct Plot:Codable,Equatable {
     public var id=UUID(),title:String,kind:PlotKind,source:Span
+    public var statisticalLink:StatisticalLink?
     public var histogram:Bool?
     public var valueScale:ChartScale?
     public var customColors:[Int:String]?

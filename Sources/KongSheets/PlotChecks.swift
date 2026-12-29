@@ -76,6 +76,20 @@ extension Editor{
         for (i,v) in ["100","2026","00123","0.25","-105","10.01"].enumerated(){types.set(address(i,0),Cell(v))}
         reports.sheets.append(types)
         try reports.write(folder.appendingPathComponent("academic.xlsx"))
+        var demo=Book()
+        demo.sheets=[s,try Records(s,Calculator(s)).linkedChart(1,cumulative:true)]
+        demo.sheets[0].set("B6",Cell("98"))
+        change(demo,1);undo.removeAllActions()
+        guard let linked=sheet.charts?.first else{throw Failure("missing linked plot")}
+        let plan=try book.refreshingChart(on:1,id:linked.id)
+        change(plan.book,1)
+        guard sheet.charts?.first?.source.bottom==10 else{throw Failure("refresh range")}
+        try plan.book.write(folder.appendingPathComponent("linked.xlsx"))
+        undo.undo()
+        guard sheet.charts?.first?.source.bottom==8 else{throw Failure("undo refresh")}
+        try statisticalAction(15,linked)
+        guard index==0,grid.key=="B1" else{throw Failure("jump to source")}
+        print("Verified linked chart refresh, undo and source navigation")
         print("Chart checks: 11 types, trendline, sparklines, automatic recalculation, 33 graphics, DOCX/PPTX snapshots, XLSX round trip")
     }
 }

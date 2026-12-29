@@ -1,5 +1,5 @@
 set -euo pipefail
-version=1.9.0
+version=1.10.0
 app=stage/KongSheets.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" AppIcon.iconset
 swift scripts/icon.swift
@@ -40,7 +40,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>23</string>
+<key>CFBundleVersion</key><string>24</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
@@ -86,8 +86,8 @@ shasum -a 256 "$dmg" "$pkg" | tee SHA256SUMS.txt
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   qa="$(mktemp -d "$RUNNER_TEMP/KongSheetsQA.XXXXXX")"
   cp "$dmg" "$qa/test.dmg"
-  curl -fsSL --retry 3 https://github.com/kongxiangruihello/KongSheets/releases/download/v1.8.0/KongSheets-1.8.0.dmg -o "$qa/previous.dmg"
-  echo "317f0b42b3781719acfd39db7a2e6972b8202f882e2c43a6c72846728c7adf48  $qa/previous.dmg" | shasum -a 256 -c -
+  curl -fsSL --retry 3 https://github.com/kongxiangruihello/KongSheets/releases/download/v1.9.0/KongSheets-1.9.0.dmg -o "$qa/previous.dmg"
+  echo "111dfcca8b6a6cec9f00bfaa14e58a28e2f60872a1571974bd66c04b2da06741  $qa/previous.dmg" | shasum -a 256 -c -
   mkdir "$qa/mount"
   hdiutil attach -readonly -nobrowse -mountpoint "$qa/mount" "$qa/previous.dmg"
   ditto "$qa/mount/KongSheets.app" "$qa/KongSheets.app"
@@ -105,7 +105,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,unquote
 r=json.load(open(sys.argv[1]))
 print(r['message'])
-assert r['status']=='installed' and r['version']==sys.argv[2] and r['previousVersion']=='1.8.0'
+assert r['status']=='installed' and r['version']==sys.argv[2] and r['previousVersion']=='1.9.0'
 assert Path(unquote(urlsplit(r['backup']).path)).is_dir()
 print('Isolated DMG upgrade, helper relaunch and retained backup verified')
 PY

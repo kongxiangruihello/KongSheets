@@ -143,3 +143,8 @@ sheet['I2'].fill=PatternFill('solid',fgColor=Color(theme=0,tint=-0.5))
 sheet['I2'].border=Border(left=Side(style='thin',color=Color(theme=5)))
 sheet.sheet_properties.tabColor=Color(theme=4)
 ext.save(base / 'external-style.xlsx')
+
+linked = load_workbook(base / 'linked.xlsx').worksheets[1]
+assert linked['B11'].value == 100
+assert linked._charts[0].series[0].yVal.numRef.f.endswith('$B$2:$B$11')
+print("Verified linked scatter chart range and final cumulative percentage")

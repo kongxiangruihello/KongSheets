@@ -241,7 +241,11 @@ final class Editor:NSObject,NSTextFieldDelegate {
         while b.sheets.contains(where:{$0.name=="工作表\(n)"}){n+=1}
         b.sheets.append(Sheet("工作表\(n)"));change(b,b.sheets.count-1);grid.select(0,0)
     }
-    func remove(){if book.referenced(index){_=alert("其他工作表仍在引用本表，无法删除。");return};if book.sheets.filter({$0.visibility==nil}).count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
+    func remove(){
+        if book.sheets.contains(where:{$0.charts?.contains(where:{$0.statisticalLink?.sheetName==sheet.name})==true}){
+            _=alert("有统计图关联到本表，请先在图表菜单中解除关联。");return
+        }
+        if book.referenced(index){_=alert("其他工作表仍在引用本表，无法删除。");return};if book.sheets.filter({$0.visibility==nil}).count>1 && alert("删除当前工作表？",sheet.name,["取消","删除"])==1{var b=book;b.sheets.remove(at:index);change(b,0)}}
     func rename(){
         let a=NSAlert(),f=NSTextField(frame:NSRect(x:0,y:0,width:240,height:24))
         f.stringValue=sheet.name;a.accessoryView=f;a.messageText="工作表名称";a.addButton(withTitle:"确定");a.addButton(withTitle:"取消")
