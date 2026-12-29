@@ -31,7 +31,8 @@ extension Editor{
         form.kind.selectItem(withTitle:PlotKind.scatter.rawValue);form.sync()
         guard form.trend.isEnabled,form.x.isEnabled else{throw Failure("scatter chart controls")}
         form.kind.selectItem(withTitle:PlotKind.pie.rawValue);form.sync()
-        guard !form.trend.isEnabled,!form.y.isEnabled else{throw Failure("pie chart controls")}
+        form.range.stringValue="A1:B5";form.sync()
+        guard form.apply.isEnabled,!form.lo.isEnabled,form.preview.artwork?.0.valueScale==nil,!form.trend.isEnabled,!form.y.isEnabled else{throw Failure("pie chart controls")}
         print("Verified chart editor margins, checkbox widths and chart type controls")
         let path=ProcessInfo.processInfo.environment["RUNNER_TEMP"] ?? FileManager.default.temporaryDirectory.path
         let folder=URL(fileURLWithPath:path).appendingPathComponent("KongSheets-smoke")
@@ -40,9 +41,10 @@ extension Editor{
         grid.select(2,1);formula.stringValue="77";commit()
         let after=try view.output("svg")
         guard before != after,calc.display("C3")=="75" else{throw Failure("chart did not follow updated formula")}
+        let basePlot=view.plot
         var plots=[Plot]()
         for (i,kind) in PlotKind.allCases.enumerated(){
-            var p=view.plot;p.kind=kind;p.theme=Palette.allCases[i%Palette.allCases.count]
+            var p=basePlot;p.kind=kind;p.theme=Palette.allCases[i%Palette.allCases.count]
             p.title=kind.rawValue+" · 教学统计";p.labels=true
             p.source=Span(0,0,4,kind.round ? 1:2)
             if kind == .column{p.valueScale=try ChartScale(0,100,20);p.customColors=[0:"8E295C",1:"156288"]}
