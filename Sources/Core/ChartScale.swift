@@ -50,6 +50,9 @@ public extension Records {
         let name=String(heading(column).prefix(80))
         var out=Sheet(cumulative ? "经验累积分布":"帕累托分析")
         var skipped=0,total=0
+        func percent(_ n:Int)->String{
+            String(format:"%.12g",100*Double(n)/Double(total))
+        }
         if cumulative {
             var counts=[Double:Int]()
             for r in 1...last where !hidden.contains(r){
@@ -62,9 +65,9 @@ public extension Records {
             var row=1,n=0
             for x in counts.keys.sorted(){
                 let label=String(x)
-                out.reportRow(row,[label,number(100*Double(n)/Double(total))])
+                out.reportRow(row,[label,percent(n)])
                 n+=counts[x]!
-                out.reportRow(row+1,[label,number(100*Double(n)/Double(total))])
+                out.reportRow(row+1,[label,percent(n)])
                 row+=2
             }
             var p=Plot(Span(0,0,row-1,1),.scatter,name+" · 经验累积分布")
@@ -84,7 +87,7 @@ public extension Records {
             var n=0
             for (i,item) in rows.enumerated(){
                 n+=item.value
-                out.reportRow(i+1,[item.key,number(100*Double(item.value)/Double(total)),number(100*Double(n)/Double(total)),String(item.value)])
+                out.reportRow(i+1,[item.key,percent(item.value),percent(n),String(item.value)])
             }
             var p=Plot(Span(0,0,rows.count,2),.combo,name+" · 帕累托图")
             p.valueScale=try ChartScale(0,100,20);p.yTitle="比例（%）";p.x=600

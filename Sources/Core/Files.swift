@@ -242,7 +242,7 @@ extension Book {
                 guard byte>=48,byte<=57 else{return false}
                 if !dot{
                     if digits>0 && leadingZero{return false}
-                    leadingZero=byte==48
+                    if digits==0{leadingZero=byte==48}
                 }
                 digits+=1
             }

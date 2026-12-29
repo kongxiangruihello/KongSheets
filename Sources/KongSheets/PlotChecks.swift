@@ -72,6 +72,9 @@ extension Editor{
         var reports=Book()
         let source=Records(book.sheets[0],calc)
         reports.sheets=[try source.statisticalChart(0,cumulative:false),try source.statisticalChart(1,cumulative:true)]
+        var types=Sheet("数值类型")
+        for (i,v) in ["100","2026","00123","0.25","-105","10.01"].enumerated(){types.set(address(i,0),Cell(v))}
+        reports.sheets.append(types)
         try reports.write(folder.appendingPathComponent("academic.xlsx"))
         print("Chart checks: 11 types, trendline, sparklines, automatic recalculation, 33 graphics, DOCX/PPTX snapshots, XLSX round trip")
     }

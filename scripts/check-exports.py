@@ -25,9 +25,13 @@ assert c.series[0].graphicalProperties.solidFill.srgbClr=="8E295C"
 assert c.series[1].graphicalProperties.solidFill.srgbClr=="156288"
 assert "#8E295C" in (base/"plot0.svg").read_text()
 academic=load_workbook(base/"academic.xlsx")
-pareto,ecdf=academic.worksheets
-assert len(pareto._charts[0]._charts)==2 and pareto["C5"].value==100
-assert ecdf._charts[0].scatterStyle=="line" and ecdf["B9"].value==100
+pareto,ecdf,types=academic.worksheets
+assert [types.cell(i,1).value for i in range(1,7)]==[100,2026,"00123",0.25,-105,10.01]
+print("Verified numeric zeros and preserved leading-zero codes")
+assert len(pareto._charts[0]._charts)==2
+assert pareto["C5"].value==100,repr(pareto["C5"].value)
+assert ecdf._charts[0].scatterStyle=="line"
+assert ecdf["B9"].value==100,repr(ecdf["B9"].value)
 print("Verified XLSX axes, custom series colors, Pareto and cumulative distribution charts")
 assert len(sheet._charts[8]._charts) == 2
 assert '$B$2:$B$5' in sheet._charts[0].series[0].val.numRef.f
